@@ -1,0 +1,1887 @@
+---
+title: "Extracting Bayesian Evidence from Frequentist $p$ Values"
+shorttitle: "Extracting Evidence from $p$"
+date: "`r Sys.Date()`"
+
+author:
+  - name: Frederik Aust
+    orcid: 0000-0003-4900-788X
+    email: frederik.aust@uni-koeln.de
+    corresponding: true
+    affiliations:
+      - ref: uoc
+      - ref: uva
+  - name: Samuel Pawel
+    orcid: 0000-0003-2779-320X
+    affiliations:
+      - ref: uzh
+  - name: Eric-Jan Wagenmakers
+    orcid: 0000-0003-1596-1034
+    affiliations:
+      - ref: uva
+
+affiliations:
+  - id: uoc
+    name: University of Cologne
+    department: Department of Psychology
+    address: Herbert-Lewin-Str. 2
+    city: Cologne
+    postal-code: 50931
+    country: Germany
+  - id: uzh
+    name: University of Zurich
+    city: Zurich
+    country: Switzerland
+  - id: uva
+    name: University of Amsterdam
+    city: Amsterdam
+    state: The Netherlands
+
+abstract: |
+  The $p$-value and the Bayes factor are measures of evidence that are often considered to be philosophically and mathematically incompatible: The $p$-value quantifies conflict between data and $\mathcal{H}_0$ ("surprise"), whereas the Bayes factor quantifies the relative predictive accuracy of $\mathcal{H}_0$ versus $\mathcal{H}_1$ ("evidence").
+  We revisit Jeffreys’s Approximate Bayes factor (JAB)---a simple, largely overlooked approximation dating back to the 1930s---which connects these two paradigms for objective hypothesis testing of the existence of an effect.
+  Under a unit-information prior the approximation requires only the $p$-value and the effective sample size $n_\text{eff}$.
+  We clarify the core assumptions and boundary conditions for the application of JAB and show across 704 published $t$-tests and 39 comparisons of proportions that JAB approximates objective Bayes factors remarkably well.
+  The connection between $p$-values and JAB has a practical implication: The evidence implied by a $p$-value depends strongly on $n_\text{eff}$.
+  Conventional verbal labels for $p$-values (e.g., "strong surprise" for .001 < $p$ < .01) correspond to similarly graded Bayes factors only around $n_\text{eff} \approx 8$; for larger samples the same $p$-value implies weaker evidence.
+  In moderately sized to large samples, $p > .10$ can amount to moderate or even strong evidence for $\mathcal{H}_0$.
+  JAB offers a cheap, sample-size-sensitive supplement to $p$-values, computable from routinely reported statistics, that remains valid even under optional stopping.
+
+author-note:
+  disclosures:
+    data-sharing: "Data and code to reproduce all results are available at https://github.com/crsh/jabp."
+
+floatsintext: true
+number-sections: true
+bibliography: ["bibliography.bib"]
+keywords: ["Bayes factor", "p-value", "Jeffreys's approximate Bayes factor", "surprise", "belief"]
+
+execute:
+  keep-md: true
+  echo: false
+
+format:
+  apaquarto-pdf:
+    documentmode: man
+    keep-tex: true
+    include-in-header:
+      - text: |
+          \newcommand{\given}{\, | \,}
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library("dplyr")
+library("tidyr")
+library("papaja")
+
+library("ggplot2")
+library("geomtextpath")
+library("lemon")
+library("patchwork")
+
+library("BayesFactor")
+library("abtest")
+library("broom")
+
+source("./R/effective-sample-size.r")
+source("./R/bic-bf.r")
+source("./R/proportion-bf.r")
+source("./R/jab.r")
+source("./R/utils.r")
+
+options(contrast = c("contr.sum", "contr.poly"))
+```
+
+Across the empirical sciences, the existence of an effect is commonly inferred using frequentist null-hypothesis significance testing.
+Its key outcome is the $p$-value which may be considered an absolute measure of evidence against $\mathcal{H}_0$ [@fisher1960; @Wasserman2004], or an index of *surprise* [@Rafi2020].
+The $p$-value quantifies the conflict between the null hypothesis $\mathcal{H}_0$ and the observed data $\mathbf{y}$, and consequently the $p$-value is an asymmetric measure of evidence [@Goodman_1988; @Goodman1993; @Hubbard2008; @Royall_2017; @Wasserstein2016]; for instance, a small $p$-value does not necessarily indicate evidence in favor of an alternative hypothesis $\mathcal{H}_1$, and a large $p$-value does not imply evidence in favor of $\mathcal{H}_0$.
+In contrast, from a Bayesian perspective, evidence is inherently relative.
+A popular Bayesian measure of evidence is the ratio of the prior predictive accuracy of one hypothesis relative to another [@Edwards1963; @Etz2017b; @Kass1995; @Jeffreys1935].
+This ratio is called the Bayes factor $\text{BF}_{01}$ and quantifies how much better $\mathcal{H}_0$ predicted the data compared to $\mathcal{H}_1$, $\text{BF}_{01} = \text{p}(\mathbf{y} \mid \mathcal{H}_0) \; / \; \text{p}(\mathbf{y} \mid  \mathcal{H}_1)$.
+The Bayes factor can also be interpreted as the change in a rational observer's belief in $\mathcal{H}_0$ relative to $\mathcal{H}_1$ brought about by the data.
+The relationship between the $p$-value and the Bayes factor has been studied extensively, resulting in several transformations from the $p$-value to *bounds* on the Bayes factor [e.g., @Edwards1963; @Held2018].
+For instance, @Sellke_2001 proposed that when $p<1/e$, the Bayes factor in favor of $\mathcal{H}_1$ is no greater than $1/(-e p \log{p})$; with $p = .05$ this yields an upper bound of about $`r round(sbo_bound(0.05), 2)`$.
+In other words, when $p = .05$ the data are not even 2.5 times more likely under $\mathcal{H}_1$, across a wide class of prior distributions, than under $\mathcal{H}_0$.
+When $p = .005$ [@Benjamin_2017] the upper bound is $`r round(sbo_bound(0.005), 2)`$.
+
+Here we aim to clarify the relationship between the $p$-value and the Bayes factor for objective Bayesian hypothesis testing of the existence of an effect [i.e., when prior distributions under $\mathcal{H}_1$ are relatively uninformed and selected based on general desiderata and $\mathcal{H}_0$ is a point-null hypothesis\; @Consonni2018; @Liang2008; @Bayarri2012].
+Specifically, we show that a surprisingly simple transformation of the $p$-value can yield an accurate approximation of the objective Bayes factor.
+This transformation, called Jeffreys's Approximate Bayes factor (JAB), dates back to the work of Harold Jeffreys in the second half of the 1930s [e.g., @Jeffreys1935; @Jeffreys1939; see also @Wagenmakers_2022] but appears to have gone largely unnoticed until recently [@Wagenmakers2022; @Velidi2025].
+In its simplest form, Jeffreys's approximation requires only the $p$-value and the effective sample size $n_\text{eff}$ [@Wagenmakers2022]: Assuming a unit-information prior for the test-relevant parameter under $\mathcal{H}_1$, the approximate Bayes factor in favor of $\mathcal{H}_0$ is $\text{JAB}_{01} \approx 3p \sqrt{n_\text{eff}}$ when $p < .10$.
+For example, when $p = .05$ and $n = 100$, $\text{JAB}_{01} = `r round(threepn(0.05, 100),2)`$, which means that the data are actually `r round(threepn(0.05, 100),2)` times more likely under $\mathcal{H}_0$ than under $\mathcal{H}_1$; when $p = .005$ and $n = 100$, $\text{JAB}_{01} \approx 1/`r round(1/threepn(0.005, 100),1)`$, which means that the data are `r round(1/threepn(0.005, 100),1)` times more likely under $\mathcal{H}_1$ than under $\mathcal{H}_0$.
+JAB therefore bridges two seemingly incompatible concepts: Bayesian change in belief and frequentist surprise.
+In contrast to earlier work[^existence], JAB does not involve an upper or lower bound---JAB involves a direct mapping between the $p$-value and the objective Bayes factor.
+As will become apparent later, this requires that JAB includes a $\sqrt{n_\text{eff}}$ term.
+
+[^existence]: We focus here on tests of existence.
+In tests of direction a simple (approximate) relationship between $p$-value and the Bayes factor has long been known:
+When assuming the location in a model from the exponential family is $\mu \neq 0$ and the goal is to infer its sign (positive vs.
+negative, $\mathcal{H}_+: \theta > 0$ and $\mathcal{H}_-: \theta < 0$) the one-sided $p$-value equals the posterior probability that the effect is negative [with a prior symmetric around 0\; @Jeffreys1961, p.
+387].
+Transforming the $p$-value to odds yields an approximate Bayes factor, for example when assuming equal prior odds, $\text{BF}_{-+} = p / (1 - p)$ [@Casella_1987; @Marsman2016].
+
+The remainder of this manuscript is organized as follows.
+@sec-conflict-vs-relative-support briefly reviews the evidential interpretation of the $p$-value as a measure of conflict or surprise and illustrates why, in contrast to the Bayes factor, a $p$-value cannot quantify support in favor of $\mathcal{H}_0$.
+In @sec-jab, we introduce JAB and how it combines prior information, effective sample size, and the $p$-value.
+We review the assumptions underlying the approximation to clarify when it is applicable and when it may fail.
+We then show that, in practice, JAB is a fair approximation to commonly used default Bayes factors for comparisons of means and proportions.
+In @sec-evidence-in-p, we discuss the implications of JAB for previously suggested evidential interpretations of ranges of $p$ values.
+
+
+# Evidence as conflict or as relative support {#sec-conflict-vs-relative-support}
+
+The one-tailed $p$-value is the percentile of the observed test
+statistic $t$ in the sampling distribution of $T$ under the null hypothesis $\mathcal{H}_0$,
+
+$$
+\begin{aligned}
+p & = \text{Pr}(T \geq t \mid \mathcal{H}_0) \text{ or} \\
+p & = \text{Pr}(T \leq t \mid \mathcal{H}_0),    
+\end{aligned}
+$$ {#eq-p}
+depending on the hypothesized direction of the effect.
+That is, $p$ is the probability of obtaining data that contradict $\mathcal{H}_0$ at least as strongly as the observed data, if $\mathcal{H}_0$ were true.
+As we are concerned with measuring statistical evidence, we follow a (neo-)Fisherian interpretation of the $p$-value [@Christensen_2005].
+According to this view, the $p$-value quantifies conflict
+between the data and $\mathcal{H}_0$ [@Greenland2019; @Perezgonzalez2015] and can be expressed as *surprise*, $s = -\log_2(p)$, in units of bits [or Shannon-information\; @Rafi2020].
+As noted earlier, evidence is defined differently in the Bayesian paradigm. 
+In the following we refer to the evidence concept underlying $p$-values as "surprise" and reserve "evidence" for the Bayes factor---as is customary in Bayesian terminology.
+To appreciate the difference between surprise and evidence, consider a series of five coin tosses.
+Assuming fair coin tossing, a streak of all heads from five tosses roughly corresponds to $p = .031 = .5^{5}$ in a one-sided exact binomial test, which translates to a surprise of $s = 5$ [@Greenland2019, p.\ 109].
+How should this surprise change our belief?
+This depends on the nature of the alternative explanations.
+As is clear from @eq-p, the $p$-value does not consider alternatives to $\mathcal{H}_0$---the fair coin.
+Hence, the relationship between surprise and belief is unclear.
+
+According to Bayes' theorem, evidence is the change in relative belief brought about by data and referred to as the Bayes factor[^evidence].
+Specifically, the Bayes factor $\text{BF}_{0i}$ is the updating factor that reflects the change from prior odds of $\mathcal{H}_0$ relative to $\mathcal{H}_i$ to posterior odds,
+
+$$
+\underbrace{ \frac{\text{Pr}(\mathcal{H}_0  \mid \mathbf{y})}{\text{Pr}(\mathcal{H}_i  \mid \mathbf{y})}}_{\substack{\text{Posterior beliefs}\\ \text{about hypotheses}} } \,\, =
+\underbrace{ \frac{\text{Pr}(\mathcal{H}_0)}{\text{Pr}(\mathcal{H}_i)}}_{\substack{\text{Prior beliefs}\\ \text{about hypotheses}} }
+\times \,\,\,\,
+\underbrace{ \frac{\text{p}(\mathbf{y} \mid \mathcal{H}_0)}{\text{p}(\mathbf{y} \mid  \mathcal{H}_i)}}_{\substack{\text{Bayes factor BF}_{0i}\\ (\text{relative evidence}) } }.
+$$
+
+This expression makes clear that evidence is inherently relative; without an alternative hypothesis, we can quantify hypothesis-data conflict (@eq-p), but never the change in belief brought about by the data.
+
+[^evidence]: In the following we attempt to convey an intuitive understanding of the Bayes factor and how it differs from the $p$-value.
+For a more in-depth treatment see @Allabadi2024 and @Morey2016.
+
+```{r}
+#| label: coin-h2-bfs
+
+# Estimates of population distribution by Bartos et al. (2024)
+mu <- 0.5148
+sigma <- 0.0082
+
+# Not truncated
+k <- (1 - mu) / mu
+a <- mu * ((mu * (1 - mu) / sigma^2 - 1))
+b <- k * a
+
+# Get truncated beta moments
+trunc_beta_moments <- function(alpha, beta, lb) {
+  p_tail <- 1 - pbeta(lb, alpha, beta)  # P(X >= lb)
+  
+  E_Y  <- (alpha / (alpha + beta)) *
+            (1 - pbeta(lb, alpha + 1, beta)) / p_tail
+  
+  E_Y2 <- (alpha * (alpha + 1) / ((alpha + beta) * (alpha + beta + 1))) *
+            (1 - pbeta(lb, alpha + 2, beta)) / p_tail
+  
+  list(mean = E_Y, sd = sqrt(E_Y2 - E_Y^2))
+}
+
+fit_trunc_beta <- function(mu, sigma, lb) {
+  objective <- function(log_params, lb) {
+    a <- exp(log_params[1])
+    b <- exp(log_params[2])
+    m <- trunc_beta_moments(a, b, lb = lb)
+    (m$mean - mu)^2 + (m$sd - sigma)^2
+  }
+  
+  # Initialise from standard (untruncated) formulas as a rough starting point
+  k  <- (1 - mu) / mu
+  a0 <- mu * (mu * (1 - mu) / sigma^2 - 1)
+  b0 <- k * a0
+  a0 <- max(a0, 0.5)
+  b0 <- max(b0, 0.5)
+  
+  res <- optim(log(c(a0, b0)), objective, method = "Nelder-Mead",
+               control = list(reltol = 1e-12, maxit = 10000), lb = lb)
+  
+  if (res$convergence != 0) warning("Optimiser did not converge.")
+  
+  list(alpha = exp(res$par[1]), beta = exp(res$par[2]),
+       residual = res$value)
+}
+
+beta_pars <- fit_trunc_beta(mu = mu, sigma = sigma, lb = 0)
+
+# Verify
+# trunc_beta_moments(alpha = beta_pars$alpha, beta = beta_pars$beta, lb = 0)
+
+# Bayes factor for 5 heads out of 5 tosses
+k <- 5
+n <- 5
+a <- round(beta_pars$alpha, -1)
+b <- round(beta_pars$beta, -1)
+lower <- 0.5
+upper <- 1
+
+dtrunc_beta <- function(x, alpha, beta, lb, log = FALSE) {
+  log_normalizer <- pbeta(lb, alpha, beta, lower.tail = FALSE, log.p = TRUE)
+  log_dens <- dbeta(x, alpha, beta, log = TRUE) - log_normalizer
+  log_dens[x < lb] <- -Inf
+  if (log) log_dens else exp(log_dens)
+}
+
+dtrunc_beta_binom <- function(x, k, n, shape1, shape2, lb, log = FALSE) {
+  d <- dtrunc_beta(x, shape1, shape2, lb, log = TRUE) + dbinom(k, n, x, log = TRUE)
+  if (log) d else exp(d)
+}
+
+pyh2 <- integrate(dtrunc_beta_binom, lower = lower, upper = upper, k = 5, n = 5, shape1 = a, shape2 = b, lb = lower)$value
+
+bf02 <- round(0.5^5 / pyh2, 3)
+pyh2 <- round(pyh2, 3)
+
+pyh2_0 <- integrate(dtrunc_beta_binom, lower = lower, upper = upper, k = 0, n = 5, shape1 = a, shape2 = b, lb = lower)$value
+
+bf02_0 <- round(0.5^0 / pyh2_0, 2) 
+pyh2_0 <- round(pyh2_0, 3)
+```
+
+For our coin tossing example, in addition to good fortune, we consider two alternative explanations for a series of 5 heads out of 5 tosses:
+First, with any game of chance there is always the danger of deceit, so we entertain the possibility that the coin shows heads on both sides, $\mathcal{H}_1: \theta = 1$. 
+Second, maybe the coin tosser always started with heads up, thereby inflating the probability of heads.
+Informed by the empirical estimate reported by [@Bartos2024] we represent this hypothesis by a Beta distribution with mean $\mu_\theta = `r round(mu, 3)`$ and standard deviation $\sigma_\theta = `r round(sigma, 3)`$, $\mathcal{H}_2: \theta \sim \mathcal{B}(a = `r a`, b = `r b`)$.
+
+```{r}
+#| label: coin-four-out-of-five
+p5 <- binom.test(5, 5, alternative = "greater")$p.value
+p5_print <- papaja::print_p(p5)
+
+p4 <- binom.test(4, 5, alternative = "greater")$p.value |>
+  papaja::print_p()
+
+pr4 <- dbinom(4, 5, p = 0.5) |>
+  papaja::print_p()
+```
+
+What is the relative evidence that the coin toss was fair, that heads and tails are equally likely?
+As noted above, a run of five heads corresponds to $p = `r p5_print` = 0.5^`r -log2(p5)`$ under $\mathcal{H}_0$.
+Conveniently, in this example $\Pr(\mathbf{y} \mid \mathcal{H}_0) = \theta^5 = p$---this is typically not the case.
+If $\mathcal{H}_1$ is true, $\Pr(\mathbf{y} \mid \mathcal{H}_1) = 1^5 = 1$.
+Therefore, a run of 5 heads gives $\text{BF}_{01} = p/1 = `r p5_print` = 1/`r 1/p5`$---it is `r 1/p5` times more likely under $\mathcal{H}_1$ than under $\mathcal{H}_0$.
+The data provide \emph{strong} evidence that the coin shows heads on both sides [@Lee2014; @Wagenmakers2024].
+Counter to our initial claims, in this example $p = 1/\text{BF}_{10} = \text{BF}_{01}$ quantifies evidence for $\mathcal{H}_0$ relative to $\mathcal{H}_1$.
+This is an unlikely coincidence that is useful for a brief exposition but this equivalence immediately breaks down for different data or other alternative hypotheses.
+Had the outcome of the fifth flip been tails---not heads---we would see $p = `r p4`$ and should be less surprised.
+But now $p \neq\Pr(\mathbf{y} \mid \mathcal{H}_0) = `r pr4`$ and there is a stark difference between $p$ and the Bayes factor:
+$\Pr(\mathbf{y} \mid \mathcal{H}_1) = 0$ and hence $\text{BF}_{01} = \infty$.
+Whereas the $p$-value rightly indicates modest conflict between the data and
+$\mathcal{H}_0$, the Bayes factor shows definitive *support* for $\mathcal{H}_0$---$\mathcal{H}_1$ has been discredited beyond repair.
+This is not reflected in the $p$-value because it is not concerned with $\mathcal{H}_1$.
+See this conflict would require calculating another $p$ for $\mathcal{H}_1$.
+Returning to the original example of 5 heads out of 5 tosses, the equivalence between $p$ and the Bayes factor also breaks down for any alternative hypothesis other than $\mathcal{H}_1$:
+Relative to the biased coin tosser ($\mathcal{H}_2$) the data provide weak evidence against $\mathcal{H}_0$, $\text{BF}_{02} = 1/`r round(1/bf02, 2)`$.
+A run of 5 heads is `r round(1/bf02, 2)` times more likely if the coin was tossed with a slight heads-bias than if it was tossed fairly.
+The data are essentially uninformative.
+The evidence in this case is weaker because compared to $\mathcal{H}_1$ the predictions of $\mathcal{H}_2$ are much more similar to those of $\mathcal{H}_0$.
+Taken together, this example shows that there is no direct relationship between Bayesian evidence and frequentist surprise.
+
+
+# Jeffreys's Approximate Bayes Factor {#sec-jab}
+
+As we discussed, the $p$-value measures surprise under $\mathcal{H}_0$, whereas the Bayes factor measures evidence for or against $\mathcal{H}_0$ relative to $\mathcal{H}_1$.
+Against this backdrop, it may be unexpected that a simple transformation of the $p$-value yields a remarkably good approximation to the Bayes factor.
+We briefly explain and illustrate this approximation known as Jeffreys's
+Approximate Bayes factor (JAB) and then explore how it relates to the $p$-value and surprise.
+
+@Berger1987 showed that there is a monotonic relationship between $p$ and the lower bound of the Bayes factor for $\mathcal{H}_0$.
+For a given sample size, larger effects yield smaller $p$-values and stronger evidence against $\mathcal{H}_0$.
+@Marsman2016 showed that, for location parameters $\mu$ in the exponential family (e.g., a normal distribution) and a given sample size $n$, the logarithm of the one-sided $p$-value[^nats] is approximately linearly related to the Bayes factor.
+We illustrate this relationship in @fig-jabp-jzs for the published $t$-test
+collected by @Aczel_2018 and Wetzels et al.\ [-@Wetzels_2011; reanalyzed by @Rouder_2012].
+Triangles show the linear relationship to the commonly used JZS-Bayes factor with a standard Cauchy prior [@Rouder_2009] on logarithmic scale.
+Two regularities are worth noting:
+(1) The logarithm of the one-sided $p$-values is substantially smaller than the Bayes factor---the surprise is considerably larger than the relative evidence against $\mathcal{H}_0$.
+(2) There is systematic variability around the best fitting line: $p$-values for large samples fall above the line, while $p$-values for small samples fall below the line.
+Hence, despite being linearly related to the Bayes factor, surprise is
+not directly related to relative evidence.
+
+[^nats]: The natural logarithm of the $p$-value is an expression of surprise in units of nats.
+
+
+```{r}
+#| label: load-merge-t-data
+#| message: false
+
+jzs_scale <- 1
+
+load("./data/rouder-wetzel/rouder-wetzel.RData")
+rouder_wetzel_p <- dat1
+aczel_p <- read.csv("./data/aczel/data.csv", row.names = 1) |>
+  dplyr::filter(is.na(t) != TRUE & is.na(N1) != TRUE)
+
+rouder_wetzel_p$one <- rouder_wetzel_p$one |>
+  as.data.frame() |>
+  dplyr::rename(
+    n1 = N
+    , M1 = M
+    , p = dplyr::starts_with("p")
+    , bf10 = dplyr::starts_with("bf")
+  ) |>
+  dplyr::mutate(
+    n2 = NA
+    , M2 = NA
+    , type = "One sample"
+    , se = effectsize/tvalue
+  )
+
+rouder_wetzel_p$paired <- rouder_wetzel_p$paired |>
+  as.data.frame() |>
+  dplyr::rename(
+    n1 = N1
+    , n2 = N2
+    , p = dplyr::starts_with("p")
+    , bf10 = dplyr::starts_with("bf")
+  ) |>
+  dplyr::mutate(
+    n2 = NA
+    , type = "Paired samples"
+    , se = effectsize/tvalue
+  )
+
+rouder_wetzel_p$two <- rouder_wetzel_p$two |>
+  as.data.frame() |>
+  dplyr::rename(
+    n1 = N1
+    , n2 = N2
+    , p = dplyr::starts_with("p")
+    , bf10 = dplyr::starts_with("bf")
+  ) |>
+  dplyr::mutate(
+    type = "Independent samples"
+    , se = effectsize/tvalue
+  )
+
+rouder_wetzel_t_data <- rouder_wetzel_p |>
+  do.call("rbind", args = _) |>
+  dplyr::mutate(
+    n2 = ifelse(is.na(n2), 0, n2)
+    , p.calculated = 2 * pt(
+      abs(tvalue)
+      , ifelse(n2 == 0, n1 - 1, n1 + n2 - 2)
+      , lower = FALSE
+    )
+    , one.tailed = ifelse(0.01 + p.calculated / 2 < p, 0, 1)
+    , p = p * (1 + 1 * one.tailed)
+  ) |>
+  dplyr::filter(p >= .001)
+
+aczel_t_data <- aczel_p |>
+  dplyr::rename(n1 = N1) |>
+  dplyr::mutate(
+    tvalue = as.numeric(as.character(t))
+    , p = as.numeric(as.character(p))
+    , type = dplyr::case_when(
+      grepl("One Sample", Type.of.statistics) ~ "One sample"
+      , grepl("Paired Sample", Type.of.statistics) ~ "Paired samples"
+      , .default = "Independent samples"
+    )
+    , n2 = ifelse(is.na(N2), 0, N2)
+    , p.calculated = 2 * pt(
+      abs(tvalue)
+      , ifelse(n2 == 0, n1 - 1, n1 + n2 - 2)
+      , lower = FALSE
+    )
+    , one.tailed = ifelse(0.01 + p.calculated / 2 < p, 0, 1)
+    , p = p * (1 + 1 * one.tailed)
+  )
+
+t_data <- rbind(
+  dplyr::select(rouder_wetzel_t_data, type, n1, n2, tvalue, p)
+  , dplyr::select(aczel_t_data, type, n1, n2, tvalue, p)
+) |>
+  dplyr::rowwise() |>
+  dplyr::mutate(
+    neff = ess(n1, n2)
+    , se = 1 / sqrt(neff)
+    , effectsize = tvalue * se
+    , pos = pt(
+      abs(tvalue)
+      , ifelse(n2 == 0, n1 - 1, n1 + n2 - 2)
+      , lower = FALSE
+    )
+    , p = 2 * pos
+    # W-correction for using unbiased estimates of sample variance, rather than MLE
+    , mle_correction = (n1 + n2) / (n1 - 1 + (n2 - 1) * (n2 > 0))
+    , llr = ((n1 + n2) / 2 * log(1 + tvalue^2 / (n1 - 1 + (n2 - 1) * (n2 > 0))))
+    , bicbf = t_bicbf(
+      tvalue
+      , n = n1 + n2
+      , sample = 1 + (n2 > 0)
+      , ess = if(n2 == 0) NULL else neff # mean(c(n1, n2))
+    )
+    , jab = jab01(
+      w = qchisq(1 - p, df = 1)
+      , g = dcauchy(effectsize, scale = jzs_scale)
+      , se = se
+    )
+    , jab_ss = jab01(
+      w = qchisq(1 - p, df = 1)
+      , g = dcauchy(effectsize, scale = jzs_scale) + g_small_sample(effectsize, scale = jzs_scale, se = se)
+      , se = se
+    )
+    , jab_cor = jab01(
+      w = qchisq(1 - p, df = 1) * mle_correction
+      , g = dcauchy(effectsize, scale = jzs_scale)
+      , se = se
+    )
+    , jab_cor_ss = jab01(
+      w = qchisq(1 - p, df = 1) * mle_correction
+      , g = dcauchy(effectsize, scale = jzs_scale) + g_small_sample(effectsize, scale = jzs_scale, se = se)
+      , se = se
+    )
+    , jab_llr = jab01(
+      w = 2 * llr
+      , g = dcauchy(effectsize, scale = jzs_scale)
+      , se = se
+    )
+    , jab_llr_ss = jab01(
+      w = 2 * llr
+      , g = dcauchy(effectsize, scale = jzs_scale) + g_small_sample(effectsize, scale = jzs_scale, se = se)
+      , se = se
+    )
+    , bf10 = exp(
+      ttest.tstat(
+        t = tvalue
+        , n1 = n1
+        , n2 = n2
+        , nullInterval = NULL
+        , rscale = jzs_scale
+        , complement = FALSE
+        , simple = FALSE
+      )[['bf']]
+    )
+    , bf01 = 1 / bf10
+  ) |>
+  dplyr::select(
+    type
+    , tvalue, p, pos
+    , neff, n1, n2
+    , bf01
+    , bicbf
+    , jab, jab_cor, jab_llr
+  ) |>
+  dplyr::ungroup()
+
+saveRDS(t_data, file = "./data/joined_t_data.rds")
+```
+
+```{r}
+#| label: plot-settings
+
+p_boundaries <- c(0.0001, 0.001, 0.01, 0.05, 0.1, 1)
+bf_labels <- c("100", "30", "10", "3", "1", "1/3", "1/10", "1/30", "1/100")
+bf_breaks <- sapply(c(bf_labels), \(x) eval(parse(text = x)))
+```
+
+```{r}
+#| label: fig-jabp-jzs
+#| fig-cap: !expr glue::glue("Linear relationships between JZS-Bayes factor and $p$-value-based JAB for <<nrow(t_data)>> $t$-test results collected by @Aczel_2018 and @Wetzels_2011. Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size. The solid grey line shows the estimated linear relationship between $p$-values and Bayes factors. The grey area shows the margin of error of a factor of 3 [@Jeffreys1961, p. 433]. ", .open = "<<", .close = ">>")
+#| message: false
+#| fig-height: 7
+#| fig-width: 7.7
+
+p <- t_data |>
+  ggplot() +
+    aes(y = bf01) +
+    geom_smooth(aes(x = pos), formula = "y ~ x", method = "lm", fullrange = TRUE, color = grey(0.75), se = FALSE, linewidth = 0.8) +
+    geom_abline(slope = 1, intercept = log(1/3), linetype = "22", color = grey(0.75)) +
+    geom_abline(slope = 1, intercept = log(3), linetype = "22", color = grey(0.75)) +
+    geom_abline(slope = 1, intercept = 0, color = "black") +
+    geom_point(aes(x = pos, fill = neff, shape = "p"), color = "white", size = 3) +
+    geom_point(aes(x = jab, fill = neff, shape = "jab"), color = "white", size = 3) +
+    scale_shape_manual(values = c(21, 24), labels = c(bquote("JAB"["01"]), bquote("One-sided"~italic(p))), name = "Approximation", guide = guide_legend(override.aes = list(fill = "black", size = 4), reverse = TRUE)) +
+    scale_fill_viridis_c(option = "F", begin = 0.3, end = 0.8, direction = -1, trans = "log", breaks = c(2, 5, 10, 20, 50, 125, 300), name = bquote(italic(n)["eff"])) +
+    scale_x_continuous(
+      trans = "log"
+      , breaks = bf_breaks
+      , labels = bf_labels
+    ) +
+    scale_y_continuous(
+      trans = "log"
+      , breaks = bf_breaks
+      , labels = bf_labels
+    ) +
+    coord_fixed(ratio = 1) +
+    labs(x = bquote("Approximate "*BF["01"]), y = bquote("JZS-"*BF["01"])) +
+    facet_wrap(~ type, ncol = 2) +
+    papaja::theme_apa(base_size = 14, box = TRUE) +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1)
+      , legend.box = "horizontal"
+      , legend.title = element_text(hjust = 0.5)
+      , legend.margin = margin(0, 4, 0, 4)
+    )
+
+# Extract panel limits for each facet
+plot_build <- ggplot_build(p)
+
+# Extract limits per panel
+panel_limits <- lapply(plot_build$layout$panel_params, function(panel) {
+  list(
+    xlim = panel$x.range
+    , ylim = panel$y.range
+  )
+})
+
+# Combine polygon data for each facet panel
+polygon_data <- do.call(rbind, lapply(seq_along(panel_limits), function(i) {
+  lims <- panel_limits[[i]]
+  xlim <- lims$xlim
+  ylim <- lims$ylim
+  
+  data.frame(
+    x = c(ylim[1] - log(3), xlim[2], xlim[2], ylim[1] + log(3)),
+    y = c(ylim[1], xlim[2] + log(3), xlim[2] - log(3), ylim[1]),
+    group = LETTERS[i],
+    panel_id = i # useful for debugging, optional
+  )
+}))
+
+# Insert polygon as the first layer
+p$layers <- append(
+  list(
+    geom_polygon(data = polygon_data, aes(exp(x), exp(y), group = group), fill = grey(0.95))
+  )
+  , p$layers
+)
+
+p <- p + 
+  coord_fixed(ratio = 1, expand = FALSE) # Keeps panel limits unchanged
+
+p |>
+    lemon::reposition_legend(
+      position = "center"
+      , panel = "panel-2-2"
+    )
+```
+
+
+@Wagenmakers2022 recently highlighted that $p$-values of single-parameter Wald tests are directly related to JAB [@Jeffreys1935; see @Velidi2025 for a generalization]. One of the main insights from Jeffreys's work was
+that an approximate Bayes factor can be obtained from the Wald
+statistic
+
+$$
+W = \left( \frac{\hat \theta - \theta_0}{\text{SE}(\hat \theta)} \right)^2
+$$
+for a test-relevant parameter $\theta$ and the null value $\theta_0$
+as
+
+$$
+\begin{aligned}
+\text{JAB}_{01} & = \frac{1}{\sqrt{2 \pi}~\text{SE}(\hat \theta)~g(\hat \theta \given \mathcal{H}_1)}  \; \exp(-0.5 \; W), & \text{with } \text{SE}(\hat\theta) = \sigma/\sqrt{n_\text{eff}} \\
+& = A \; \sqrt{n_\text{eff}} \; \exp(-0.5 \; W), &
+\end{aligned}
+$$ {#eq-jab}
+where $A = [\sqrt{2 \pi}~\sigma~g(\hat \theta \given \mathcal{H}_1)]^{-1}$
+depends on the prior distribution $g()$ under $\mathcal{H}_1$ evaluated at the maximum likelihood estimate of the test-relevant parameter $\hat \theta$, $\sqrt{n_\text{eff}}$ is the \emph{effective sample size}, and $\sigma$ denotes the asymptotic standard deviation coefficient (see Appendix\ @sec-neff).
+In models where $n_\text{eff}$ corresponds to an information-equivalent sample size, $\sigma^2$ is the variance associated with one unit of information.
+JAB relates to two-sided $p$-values through the quantile function $F^{-1}()$ of the asymptotic sampling distributions of the corresponding Wald test statistic---the $\chi^2(\mathrm{df} = 1)$-distribution or the standard normal
+distribution $\mathcal{N}(\mu = 0, \sigma^2 = 1)$,
+
+$$
+\begin{aligned}
+W & = \phantom{[} F^{-1}_{\chi^2(1)}(1-p) \phantom{]^2} & \text{for } \chi^2\text{-tests and} \\
+  & = \left\{ F^{-1}_{\mathcal{N}(0,1)}(p/2) \right\}^2 & \text{for } z\text{-tests.}
+\end{aligned}
+$$ {#eq-w-p}
+In words, the latter is the square of the probit-transformed one-sided $p$-value.
+So, JAB can be understood as a transformation of the Wald $p$-value, using the sample size, to relative Bayesian evidence.
+The circles in @fig-jabp-jzs show that, with the same standard Cauchy prior (scale $r = 1$), JAB approximates the JZS-Bayes factor quite well. 
+In contrast to the one-sided $p$-value, JAB largely accounts for differences in evidence related to effective sample size. Because these $p$ values are from a $t$ test---rather than a Wald test---JAB understates the evidence for $\mathcal{H}_1$ when $n_\text{eff}$ is small and the evidence in favor of $\mathcal{H}_1$ is strong. However, as pointed out by @Jeffreys1961,
+
+> We do not need [the Bayes factor] with much accuracy. (...) it will seldom matter appreciably to further procedure if [the Bayes factor] is wrong by as much as a factor of 3. (pp.\ 432-433)
+
+For the real-world data used here, the bias exceeds a factor of 3 only in very small samples.
+This suggests that in most situations, the $p$-based JAB is a fair approximation to the JZS-Bayes factor for $t$-tests.
+Under standard regularity conditions, $W$ asymptotically converges to $\Lambda = 2 \; \log(\mathcal{L}_{1} / \mathcal{L}_{0})$, with $\mathcal{L}_{i}$ the likelihood of model $i$ [@Buse_1982; @Engle1984, p. 798; @Vaart_1998, p. 227].
+When the exact likelihood ratio is used instead in @eq-jab, JAB approximates the JZS Bayes factor even more closely.
+Deviations are noticeable only in very small samples, see Appendix\ -@sec-llr.
+
+As noted above, the linear relationship between the logarithms of the one-sided $p$-value and the Bayes factor shown in @fig-jabp-jzs only holds for
+tests of location parameters in the exponential family (e.g., assuming normally distributed errors). When the tested hypothesis is of a different kind, this relationship can break down.
+Consider the example of comparing two independent proportions $\theta_1$ and $\theta_2$, where $\mathcal{H}_0: \theta_1 - \theta_2 = 0$. When the number of observations is large and the probabilities are not too extreme, we can use the $z$-test for two proportions (or equivalently, Pearson's $\chi^2$-test for 2 $\times$ 2-contingency tables).
+Another option is to reformulate the hypothesis in terms of the log odds ratio $\log(\text{OR})$,
+
+$$
+\mathcal{H}_0: \log(\text{OR}) = \log\left\{\frac{\theta_1/(1-\theta_1)}{\theta_2/(1-\theta_2)}\right\} = 0,
+$$
+and use a logistic regression model with an asymptotic $z$-test.
+Corresponding Bayesian hypothesis tests are available [@Dablander_2021; @Howard_1998].
+
+
+```{r}
+#| label: hoekstra-ps
+#| warning: false
+
+hoekstra <- read.csv("./data/hoekstra/nejm.csv") |>
+  dplyr::select(-P.value, -BF01) |>
+  dplyr::rename(
+    study = No.
+    , y_1 = y1, y_2 = y2
+    , n_1 = n1, n_2 = n2
+  )
+
+chi2_data <- hoekstra |>
+  dplyr::rowwise() |>
+
+  # 2 x 2-Chi-square test
+  dplyr::mutate(
+    prop_test = prop.test(
+    # prop_test = fisher.test(
+      matrix(c(y_1, y_2, n_1 - y_1, n_2 - y_2), nrow = 2)
+      , correct = FALSE
+    ) |>
+      broom::tidy() # |>
+  ) |>
+  dplyr::ungroup() |>
+
+  # Logisitic regression analysis
+  dplyr::mutate(
+    logit_glm = hoekstra |>
+      dplyr::rowwise() |>
+      dplyr::do(
+        as.data.frame(.) |>
+        dplyr::select(study, y_1, y_2, n_1, n_2) |>
+        tidyr::pivot_longer(
+          cols = c("y_1", "y_2", "n_1", "n_2")
+          , names_to = c("var", "group")
+          , values_to = "value"
+          , names_sep = "_"
+        ) |>
+        tidyr::pivot_wider(
+          values_from = value
+          , names_from = var
+        ) |>
+        glm(cbind(y, n-y) ~ group, family = binomial, data = _) |>
+        broom::tidy() |>
+        tibble::as_tibble() |>
+        dplyr::filter(term == "group2") |>
+        dplyr::select(statistic, p.value)
+      )
+  ) |>
+  dplyr::rowwise() |>
+  dplyr::mutate(
+    bf01_ib = -get_bfindep_anal( # Identical to original BF01-column
+      y_1, y_2
+      , n_1, n_2
+      , a = 1, b = 1
+    ) |> exp()
+    , bf01_lt = -get_bfab(
+      y_1, y_2
+      , n_1, n_2
+      , sigma_psi = 1
+    ) |> exp()
+    , prop_1 = y_1 / n_1
+    , prop_2 = y_2 / n_2
+    , prop_pooled = (y_1 + y_2) / (n_1 + n_2)
+    , n_prop = 1/(prop_pooled * (1 - prop_pooled) * (1/n_1 + 1/n_2))
+    , jabp_prop = jab:::.jab01_w_a_n(
+      w = qchisq(1-prop_test$p.value, df = 1)
+      # Triangular prior distribution implied by difference of two independent standard uniform distributions
+      , a = 1 / sqrt(2 * pi) / (1 - abs(prop_1 - prop_2))
+      , n = n_prop
+    )
+    , bicbf_prop = chi2_bicbf(prop_test$statistic, n_prop)
+    , n_logit = 1/(1/(y_1 + 0.5) + 1/(n_1 - y_1 + 0.5) + 1/(y_2 + 0.5) + 1/(n_2 - y_2 + 0.5))
+    , n_logit = 1/(1/(y_1) + 1/(n_1 - y_1) + 1/(y_2) + 1/(n_2 - y_2))
+    , jabp_logit = jab:::.jab01_w_a_n(
+      qnorm(logit_glm$p.value/2)^2
+      , a = 1 / sqrt(2 * pi) / dnorm(log((y_1 / n_1) / (y_2 / n_2)), 0, 1)
+      , n = n_logit
+    )
+    , bicbf_logit = chi2_bicbf(logit_glm$statistic^2, n_logit)
+  )
+
+saveRDS(chi2_data, file = "./data/chi2_data.rds")
+```
+
+
+In @fig-jab-prop, we plot the results of `{r} nrow(hoekstra)` published comparisons of two independent proportions collected by Hoekstra et al. [-@Hoekstra_2018; reanalyzed by @Dablander_2021].
+For the Bayesian analog to the two-proportion $z$-test we place independent uniform Beta-priors (IB) on the two proportions, which implies a symmetric, zero-centered triangular prior on the difference $\theta_1 - \theta_2 \in [-1, 1]$; for the logistic regression analysis we use a standard normal distribution as prior for $\log(\text{OR})$ [@Dablander_2021].
+We used the same priors for JAB. For neither hypothesis tests does the one-sided $p$-value exhibit a clear relationship to the corresponding Bayes factor.
+JAB, on the other hand, is again closely related to the corresponding Bayes factors.
+
+
+```{r}
+#| label: fig-jab-prop
+#| fig-cap: !expr glue::glue("Linear relationships between Bayes factors and $p$-value-based JAB for <<nrow(chi2_data)>> results of comparisons of two proportions collected by Hoekstra et al. [-@Hoekstra_2018; reanalyzed by @Dablander_2021]. The top panel shows results for $z$-tests and its Bayesian analog using independent Beta-priors (IB); the bottom panel shows results from logistic regression analysis and its Bayesian analog (LT). Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size.", .open = "<<", .close = ">>")
+#| fig-height: 7
+#| fig-width: 7
+
+ib_plot <- ggplot(chi2_data) +
+  aes(y = bf01_ib) +
+  geom_abline(slope = 1, intercept = 0) +
+  geom_point(aes(x = jabp_prop, shape = "JAB", fill = n_prop), color = "white", size = 3) +
+  geom_point(aes(x = prop_test$p.value/2, shape = "p", fill = n_prop), color = "white", size = 3) +
+  ggtitle(bquote("Two-proportion"~italic(z)*"-test")) +
+  labs(x = NULL, y = bquote(BF["01"]^"(IB)")) +
+  papaja::theme_apa(base_size = 14, box = TRUE)
+
+lt_plot <- ggplot(chi2_data) +
+  aes(y = bf01_lt) +
+  geom_abline(slope = 1, intercept = 0) +
+  geom_point(aes(x = jabp_logit, shape = "JAB", fill = n_logit), color = "white", size = 3) +
+  geom_point(aes(x = logit_glm$p.value/2, shape = "p", fill = n_logit), color = "white", size = 3) +
+  ggtitle("Logistic regression") +
+  labs(x = bquote("Approximate "*BF["01"]), y = bquote(BF["01"]^"(LT)")) +
+  papaja::theme_apa(base_size = 14, box = TRUE)
+
+plot_layout <- "
+AC
+BC
+"
+
+free(ib_plot, type = "label") + free(lt_plot, type = "label") + guide_area() +
+  plot_layout(
+    design = plot_layout
+    , guides = "collect"
+    , axes = "collect"
+  ) & 
+  scale_shape_manual(values = c(21, 24), labels = c(bquote("JAB"["01"]), bquote("One-sided"~italic(p))), name = "Approximation", guide = guide_legend(override.aes = list(fill = "black", size = 4), reverse = TRUE, direction = "vertical", title.position = "top", title.hjust = 0.5, order = 1)) &
+  scale_fill_viridis_c(option = "F", begin = 0.3, end = 0.8, direction = -1, trans = "log", breaks = c(3, 10, 100, 1000, 10000), name = bquote(italic(n)["eff"]), guide = guide_colorbar(title.position = "top", title.hjust = 0.5, direction = "vertical"), limits = range(c(chi2_data$n_prop, chi2_data$n_logit), order = 2)) &
+  scale_x_continuous(
+    trans = "log"
+    , breaks = bf_breaks
+    , labels = bf_labels
+    , limits = range(
+      c(unlist(chi2_data[, c("jabp_logit", "jabp_prop")])
+      , chi2_data$logit_glm$p.value/2
+      , chi2_data$prop_test$p.value/2)
+    )
+  ) &
+  scale_y_continuous(
+    trans = "log"
+    , breaks = bf_breaks
+    , labels = bf_labels
+    , limits = range(chi2_data[, c("bf01_lt", "bf01_ib")])
+  ) &
+  coord_fixed(ratio = 1) &
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1)
+    , title = element_text(size = rel(1/1.2))
+  )
+```
+
+
+These two examples suggest that JAB can provide a generic, simple, and accurate
+approximation to objective Bayes factors---a remarkable result because it shows that by combining $p$-values with sample size one may obtain an objective Bayes factor, even though $p$-values and Bayes factors have very different statistical properties and philosophical foundations.
+
+
+## Assumptions
+
+Before we use JAB to explore how surprise relates to evidence, we wish to highlight the assumptions underlying JAB to clarify the boundary conditions of the approximation.
+JAB approximates the Bayes factor assuming that the sampling distribution of $\hat\theta$ is (asymptotically) normal,
+
+$$
+\text{BF}_{01} = \frac{\text{p}(\hat\theta \given \mathcal{H}_0)}{\text{p}(\hat\theta \given \mathcal{H}_1)} = \frac{\mathcal{N}(\hat\theta \given \theta_0, \text{SE}(\hat\theta)^2)}{\int \mathcal{N}(\hat\theta \given \theta, \text{SE}(\hat\theta)^2) \; g(\theta \given \mathcal{H}_1) \; \text{d}\theta} \approx \frac{\mathcal{N}(\hat\theta \given \theta_0, \text{SE}(\hat\theta)^2)}{g(\hat\theta \given \mathcal{H}_1)} = \text{JAB}_{01}.
+$$
+While the density of $\hat\theta$ under $\mathcal{H}_0$, $\mathcal{N}(\hat\theta \given \theta_0, \text{SE}(\hat\theta)^2)$, is known, the
+integral in the denominator is not readily available.
+It is assumed that this integral can be approximated by the prior density of the maximum likelihood estimate under $\mathcal{H}_1$, $g(\hat\theta \given \mathcal{H}_1)$ [@Jeffreys1961, p. 247 ff.].
+This assumption results from using a Taylor expansion to solve the integral (Appendix -@sec-jab-derivation).
+Hence, the following assumptions must hold for JAB to be accurate:
+
+**Assumption 1**. Either $\theta$ is orthogonal to all nuisance parameters shared by $\mathcal{H}_0$ and $\mathcal{H}_1$ or the priors on the nuisance parameters are vague [@Jeffreys1961, p. 249--251]. If $\theta$ is a function of *other* model parameters with informed priors, JAB can be severely biased.
+
+**Assumption 2**. The sampling distribution of the maximum likelihood estimate is normally distributed, $\hat\theta \sim \mathcal{N}(\theta, \text{SE}(\hat\theta)^2)$.
+In many cases, this assumption holds asymptotically but it can be violated when the sampling distribution of the raw data from which $\hat\theta$ is computed is not normal and the sample size is small (see also Appendix\ -@sec-llr).
+
+**Assumption 3**. The prior distribution is twice continuously differentiable, proper, and assigns positive probability density to $\hat\theta$.
+If $g(\hat\theta \given \mathcal{H}_1) = 0$, $\text{JAB}_{01}$ is undefined.
+
+**Assumption 4**. The standard error is small or the prior distribution at $\hat\theta$ is only mildly curved (concave or convex, Appendix\ -@sec-jab-derivation.
+The standard error, of course, decreases as the effective sample size
+$n_\text{eff}$ increases.
+As illustrated in @fig-curvature-prior, the curvature of the prior
+distribution depends on the distribution family but in location-scale distributions it typically decreases as its scale increases.
+Hence, the accuracy of the approximation is higher for relatively wide, uninformative priors.
+Broadly speaking, the data must be informative relative to the prior distribution, $\text{SE}(\hat\theta) \ll \sigma_\theta$ (Appendix -@sec-jab-derivation), or JAB will be biased against $\mathcal{H}_0$ when $\hat\theta$ is near the peak and biased against $\mathcal{H}_1$ when $\hat\theta$ is in the tail of the prior distribution.
+
+
+```{r}
+#| label: fig-curvature-prior
+#| fig-cap: "Curvature of prior distributions as a funciton of $\\theta$ for different prior scales."
+#| fig-height: 4
+
+curvature_data <- tidyr::expand_grid(
+  x = seq(-3, 3, 0.01)
+  # x = seq(-3, 5, 0.01)
+  , data.frame(
+    scale = c(sqrt(2)/2 * 0.5, 0.5, sqrt(2)/2, 1) |> round(3)
+  )
+) |>
+  dplyr::rowwise() |>
+  dplyr::mutate(
+    normal_density = dnorm(x, sd = scale)
+    , normal_curvature = cnorm(x, scale)
+    , cauchy_density = dcauchy(x, scale = scale)
+    , cauchy_curvature = ccauchy(x, scale)
+  ) |>
+  tidyr::pivot_longer(
+    cols = matches("density|curvature")
+    , names_to = c("dist", "var")
+    , values_to = "value"
+    , names_sep = "_"
+  ) |>
+  dplyr::mutate(
+    dist = factor(dist, labels = c("Cauchy", "Normal")) |>
+      relevel("Normal")
+  ) |>
+  dplyr::mutate(
+    var = factor(var, labels = c("Curvature", "Density")) |>
+      relevel("Density")
+  )
+
+commone_elements <- list(
+  geom_hline(yintercept = 0, color = "black")
+  , scale_color_viridis_d(end = 0.9)
+  , labs(x = bquote(theta), color = bquote("Scale ["*sigma[theta]*", "*gamma[theta]*"]"))
+  , facet_grid(. ~ dist, )
+  , papaja::theme_apa(base_size = 14, box = TRUE)
+)
+
+density_plot <- curvature_data |>
+  dplyr::filter(var == "Density") |>
+  ggplot(aes(x = x)) +
+    geom_line(aes(y = value, color = factor(scale), group = factor(scale)), linewidth = 1) +
+    labs(y = "Density") +
+    commone_elements
+
+curvature_plot <- curvature_data |>
+  dplyr::filter(var == "Curvature") |>
+  ggplot(aes(x = x)) +
+    geom_line(aes(y = value, color = factor(scale), group = factor(scale)), linewidth = 1) +
+    labs(y = "Curvature") +
+    commone_elements +
+    theme(
+      strip.text.x = element_blank()
+    )
+
+density_plot / curvature_plot + 
+  plot_layout(ncol = 1, heights = c(1, 0.95), guides = "collect", axes = "collect")
+```
+
+
+**Assumption 5**. When $W$ is calculated from $p$-values (@eq-w-p), it is further assumed that the $p$-value was not corrected for multiple comparisons, as otherwise the quantile back-transformation of the $p$-value to $W$ is incorrect.
+
+As a rule of thumb, these assumptions likely hold in large samples, or for normally distributed $\hat\theta$ if the prior distribution is relatively wide, uninformed and places non-negligible mass near $\hat\theta$.
+That is, in most applications JAB will be accurate for objective hypothesis testing with relatively uninformed prior distributions.
+This explains why JAB is remarkably accurate in our applications (i.e., @fig-jabp-jzs and @fig-jab-prop).
+
+
+## Accuracy of the approximation {#sec-jab-accuracy}
+
+To assess the quality of the approximation, we compare $\text{JAB}_{01}$ to the analytic Bayes factor using a normal prior distribution.
+Substituting the normal prior $g(\hat \theta \mid \mathcal{H}_1) = (2\pi\sigma_\theta^2)^{-1/2} \exp\left\{-0.5 [(\hat\theta - \mu_\theta)/\sigma_\theta]^2\right\}$ into @eq-jab yields
+
+$$
+\text{JAB}_{01}
+  = \sqrt{\frac{\sigma_\theta^2}{\text{SE}(\hat\theta)^2}}
+    \;
+    \left\{ \exp\left(-\frac{1}{2}\,\frac{(\hat\theta - \mu_\theta)^2}{\sigma_\theta^2}\right) \right\}^{-1}
+    \;
+    \exp\left(-\frac{1}{2}\,W\right).
+$$ {#eq-jab-normal}
+For the same prior, the analytic $\text{BF}_{01}$ [@Berger_1987; @Barto__2023] is
+
+$$
+\text{BF}_{01}
+  = \sqrt{\frac{\sigma_\theta^2 + \text{SE}(\hat\theta)^2}{\text{SE}(\hat\theta)^2}}
+    \;
+    \left\{ \exp\left(-\frac{1}{2}\,\frac{(\hat\theta - \mu_\theta)^2}{\text{SE}(\hat\theta)^2 + \sigma_\theta^2}\right) \right\}^{-1}
+    \;
+    \exp\left(-\frac{1}{2}\,W\right).
+$$ {#eq-analytic-bf}
+Both expressions share the same likelihood ratio component with the Wald statistic $W$. 
+They differ in that JAB approximates the marginal likelihood by evaluating the prior at a single point ($\hat\theta$), whereas the analytic Bayes factor accounts for the uncertainty in $\hat\theta$ adding to the prior variance ($\sigma_\theta^2 + \text{SE}^2$).
+Hence, for a fixed $\hat\theta$ and $\text{SE}(\hat\theta)$ the bias of $\text{JAB}_{01}$ relative to $\text{BF}_{01}$ is entirely a function of the prior:
+
+$$
+k = \frac{\text{BF}_{01}}{\text{JAB}_{01}}
+  = \underbrace{\sqrt{\frac{\sigma_\theta^2 + \text{SE}(\hat\theta)^2}{\sigma_\theta^2}}}_{\text{variance inflation}}
+    \;\exp\left\{
+      -\frac{1}{2} \,
+      \frac{(\hat\theta - \mu_\theta)^2}{\sigma_\theta^2}
+      \,
+      \underbrace{\frac{\text{SE}(\hat\theta)^2}{\text{SE}(\hat\theta)^2 + \sigma_\theta^2}}_{\text{overconfidence}}
+    \right\}.
+$$ {#eq-bias-bf}
+This reveals two opposing biases: The factor $\sqrt{[\,\sigma_\theta^2 + \text{SE}(\hat\theta)^2\,] \,/\, \sigma_\theta^2}$ represents a variance inflation factor that biases $\text{JAB}_{01}$ towards $\mathcal{H}_1$ ($k > 1$), while the exponential term reflects the overconfidence of evaluating the prior at the MLE, which can bias JAB towards $\mathcal{H}_0$ ($k < 1$) when $\hat\theta$ is far from $\mu_\theta$.
+The resulting bias will be small if $\sigma_\theta^2 \gg \text{SE}(\hat{\theta})^2$ and $\mu_\theta$ is not too far from $\hat{\theta}$ (in units of $\sigma_\theta^2$).
+In objective Bayesian hypothesis testing, this is generally reasonable to assume unless the sample size is small.
+
+To make this more concrete, consider the following two variants of the unit-information prior---a common choice in objective Bayesian hypothesis testing.
+First, the unit-information prior is centered on the test value $\theta_0$ with a variance calibrated so that the prior contains as much information as one observation [@Kass1995].
+For the probability of a coin toss, a unit-information prior to test if a coin is fair ($\theta_0 = 0.5$) corresponds to a $\mathcal{B}(a = 0.5, b = 0.5)$ prior distribution over the probability of heads.
+Second, centering the unit-information prior on the maximum likelihood estimate $\hat\theta$---instead of the test value $\theta_0$---yields a data-dependent pseudoprior that is mathematically convenient and provides the theoretical justification to use the BIC as an approximation of the Bayes factor [@Kass1995; @Schwarz_1978]
+For this prior, Equation @eq-bias-bf simplifies to
+
+$$
+k = \sqrt{1 + 1/n_\text{eff}}.
+$$ {#eq-bias-bf-uip}
+
+This has two implications: (1) This JAB can never overstate the evidence in favor of the alternative by more than a factor of $\sqrt{2} = 1.41$ or about 40%, and the bias quickly becomes negligible as $n_\text{eff}$ increases.
+(2) The bias of $\text{JAB}_{01}$ is equivalent to the impact of a single observation [@Barto__2023],
+
+$$
+\text{BF}_{01} = \text{JAB}_{01} \; \sqrt{1 + 1/n_\text{eff}} = \sqrt{n_\text{eff} + 1} \; \exp\left( -0.5 \; W \right).
+$$ {#eq-upi-jab-corrected}
+
+Note that centering the unit-information prior on $\hat\theta$ amounts to using the data twice (i.e., once to inform the prior distribution under $\mathcal{H}_1$ and then again to test it) and will bias the evidence in favor of $\mathcal{H}_1$---particularly in small samples [see also @Bickel_2025]. The result may be considered a lower bound on Bayes
+factors for the unit-information prior [@Held2018].
+When the prior is, more defensibly, centered on the test value $\theta_0$ the bias in favor of $\mathcal{H}_1$ is
+
+$$
+k = \sqrt{1 + 1/n_\text{eff}} \; \exp\left\{-\frac{1}{2}\, \frac{(\hat\theta - \theta_0)^2}{\sigma^2} \; \frac{1}{n_\text{eff} + 1} \right\},
+$$ {#eq-upi-jab-bias}
+with $\sigma$ denoting the asymptotic standard deviation coefficient, such that the standard error of the maximum likelihood estimator can be expressed as $\text{SE}(\hat\theta) = \sigma / \sqrt{n_\text{eff}}$ (Appendix\ -@sec-neff).
+Solving for $n_\text{eff}$ yields the following multi-valued function that can be used to determine the minimum effective sample size required to limit the bias to a desired level,
+
+$$
+n_{\text{eff}} = \frac{-\mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left(-\hat\delta^2\right) \right\}}{\hat\delta^2 + \mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left(-\hat\delta^2\right) \right\}},
+$$ {#eq-upi-jab-bias-min-n}
+where $\mathcal{W}()$ is the Lambert $\mathcal{W}$ function and the standardized effect size $\hat\delta$ is defined as $(\hat\theta - \theta_0) / \sigma$.
+We provide the proof in Appendix\ -@sec-min-n-bias.
+Both branches of the Lambert $\mathcal{W}$ function can apply but only branches yielding positive $n_\text{eff}$ should be used.
+@fig-jab-bias-contour shows how bias relates to effective sample size and the standardized effect size.
+A first-order Taylor expansion at $1/n_\text{eff} = 0$ (Appendix\ -@sec-min-n-bias) gives a simpler large-sample approximation that helps to clarify the relationship:
+
+$$
+n_{\text{eff}} \approx \frac{1 - \hat\delta^2}{2 \log(k)}.
+$$
+This simple form reveals that JAB is biased only towards $\mathcal{H}_1$ ($k > 1$) if $\hat\delta \lessapprox 1$; JAB is biased towards $\mathcal{H}_0$ ($k < 1$) for larger effects.
+The bias towards $\mathcal{H}_1$ is maximal when the observed effect is $\hat\delta = 0$ so the minimum sample size is $n_\text{eff} \approx 1/\{2 \log(k)\}$.
+The corresponding effect size for the same level of bias towards $\mathcal{H}_0$ is given by $\hat\delta \approx \sqrt{1 - 2 \; n_\text{eff} \; \log(k^*)}$ with $k^* = 1/k$.
+For example, to limit the bias towards $\mathcal{H}_1$ to $k = 1.10$ (i.e. 10%) requires an minimum sample size of $n_\text{eff} \approx 1 / \{2 \, \log(1.10)\} = 5.25$.
+At this sample size, the bias towards $\mathcal{H}_0$ is smaller than $k = 1/1.10$ for any $\hat\delta \lessapprox \sqrt{1 - (2 \cdot 5.25) \; \log(1 / 1.10)} = 1.41$.
+
+
+```{r}
+#| label: fig-jab-bias-contour
+#| fig-cap: "Bias of $\\text{JAB}_{01}$ as a function of standardized effect size $\\hat\\delta$ and effective sample size $n_\\text{eff}$. Solid colored lines show the exact bias, dashed lines show the large-sample approximation. The solid black line shows no bias for reference."
+#| fig-width: 5.5
+#| fig-height: 4
+
+grid_points <- 500
+
+theta_vals <- seq(0.0, 2.0, length.out = grid_points)
+n_vals <- seq(0.01, 30.0, length.out = grid_points)
+plot_data <- expand.grid(n = n_vals, theta = theta_vals)
+
+# Calculate the k values for every row
+plot_data <- plot_data %>%
+  mutate(
+    k_exact = jab_bias(n, theta)
+    , k_approx = jab_bias_approx(n, theta)
+    , bf = 1/analytic_bf(theta, n)
+  )
+
+base_levels <- c(1/50, 1/20, 1/10, 1/3) + 1
+bias_levels <- c(1 / rev(base_levels), base_levels)
+
+ggplot(
+  plot_data
+  , aes(x = theta, y = n)
+) +
+  geom_contour(
+    aes(z = k_exact, color = after_stat(level))
+    , breaks = bias_levels
+  ) +
+  geom_contour(
+    aes(z = k_approx, color = after_stat(level), linetype = "Approximate")
+    , breaks = bias_levels
+    , linewidth = 0.5
+  ) +
+  geom_contour(
+    aes(z = k_exact, linetype = "Exact")
+    , breaks = 1
+    , color = "black"
+    , linewidth = 0.3
+  ) +
+  scale_color_viridis_c(
+    option = "C"
+    , begin = 0
+    , end = 0.8
+    , breaks = round(bias_levels, 2)
+    # print labels with fixed width
+    , labels = c(paste0("1 / ", sprintf("%.2f", rev(base_levels))), sprintf("%.2f", base_levels))
+    , name = "Bias (BF/JAB)"
+    , guide = guide_legend(reverse = TRUE, ncol = 2, position = "right", title.position = "top", title.hjust = 0.5, label.theme = element_text(angle = 0, hjust = 0, vjust = 0.5))
+  ) +
+  scale_linetype_manual(
+    name = "Calculation"
+    , values = c("Exact" = "solid", "Approximate" = "22")
+    , guide = guide_legend(reverse = TRUE, ncol = 2, direction = "horizontal", position = "top", title.position = "top", title.hjust = 0.5, label.theme = element_text(angle = 0, hjust = 0, vjust = 0.5))
+  ) +
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_continuous(expand = c(0, 0)) +
+  labs(
+    x = bquote("Standardized effect size [" ~ hat(delta) ~ "]")
+    , y = bquote("Effective sample size [" ~ n["eff"] ~ "]")
+  ) +
+  papaja::theme_apa(
+    base_size = 14
+    , box = TRUE
+  ) +
+  theme(
+    plot.title = element_text(face = "bold")
+    , legend.margin = margin(b = 0, t = 0, l = 6)
+  )
+```
+
+The dashed lines in @fig-jab-bias-contour show that this approximation is quite accurate across a large range of effect sizes.
+Only for large effects does the approximation overstate the required minimum sample size and may be considered a conservative estimate.
+For comparison, the exact minimum sample size to limit the bias towards $\mathcal{H}_1$ to $k = 1.10$ (i.e. 10%) is $n_\text{eff} = 4.76$, which also limits the bias towards $\mathcal{H}_0$ for effects of $\hat\delta \leq 1.48$.
+An effect of this magnitude provides strong evidence against $\mathcal{H}_0$, $\text{BF}_{01} = 1/31.40$ and $\text{JAB}_{01} < 1/28.54$.
+Taken together these results show that JAB with the unit-information prior provides an accurate approximation of the corresponding analytic Bayes factor (@eq-analytic-bf) even in very small samples and for a wide range of effect sizes.
+
+As an aside, these results are also relevant to a recently suggested small-sample correction of the BIC suggested by @Bickel_2025
+This is because JAB with the unit-information prior centered on the test value $\theta_0$ provides a theoretical justification for the "evidential" BIC (EvBIC), which raises the likelihood to the power of $1 - 1/n_\text{eff} = (n_\text{eff}-1)/n_\text{eff}$ to correct the evidential bias in the Bayes factor approximation based on BIC, @fig-p-jab A.
+When models differ by one scalar parameter, the formula for the Bayes factor is
+
+$$
+\begin{aligned}
+\text{BF}^\text{EvBIC}_{01} & = \sqrt{n_\text{eff}} \; \left( \mathcal{L}_{0} / \mathcal{L}_{1} \right)^{1 - 1/n_\text{eff}} \\
+& = \sqrt{n_\text{eff}} \; \exp\left[-0.5 \; (n_\text{eff} - 1)/n_\text{eff} \; \left\{2 \, \log(\mathcal{L}_{1} / \mathcal{L}_{0})\right\} \right] \\
+& = \sqrt{n_\text{eff}} \; \exp\left\{-0.5 \; (n_\text{eff} - 1)/n_\text{eff} \; F^{-1}_{\chi^2(1)}(1-p) \right\} \\
+& = \text{JAB}_{01},
+\end{aligned}
+$$
+exactly with a $p$-value from a likelihood ratio test and for the unit-information prior centered on the test value $\theta_0$, @eq-jab-uip [@Wagenmakers2022, Eq. 4].
+This expression shows that the small-sample correction of raising the likelihood to the power of $(n_\text{eff}-1)/n_\text{eff}$ is equivalent to centering the unit-information prior on the $\theta_0$ rather than the maximum likelihood estimate $\hat\theta$ [@Wagenmakers2022, Eq. 5],
+
+$$
+\text{JAB}_{01}^{(\hat\theta)} = \sqrt{n_\text{eff}} \; \exp\left\{ -0.5 \; F^{-1}_{\chi^2(1)}(1-p) \right\}.
+$$
+
+
+# The relationship between surprise and evidence {#sec-evidence-in-p}
+
+Grades of surprise have been suggested to aid the evidential interpretations of the $p$-value [@Bland2015, p.\ 117; @Wasserman2004, p.\ 157; @Cox2011; @Muff_2022].
+@tbl-evidence-categories lists suggested labels for ranges of $p$-values [also see @Held2018].
+Three aspects are worth noting.
+First, the grades of surprise correspond to typical thresholds of $p$-values. Second, the grades of surprise are asymmetric: $p > .10$ is said to provide "little or no evidence" against $\mathcal{H}_0$ and only $p < .10$ is considered
+noteworthy; no $p$-value is considered to provide evidence \emph{in favor} of $\mathcal{H}_0$.
+Third, the grades of surprise are independent of sample size.
+
+
+```{r}
+#| label: evidence-categories
+#| tbl-cap: "Categorical interpreations of two-sided $p$ values as evidence against $H_0$ and corresponding approximate Bayes factors."
+
+evidence_grades <- tibble::tibble(
+  p1 = c(1, rev(p_boundaries[-c(1, length(p_boundaries))]))
+  , p2 = dplyr::lead(p1)
+) |>
+  dplyr::rowwise() |>
+  dplyr::mutate(
+    s1 = -log(p1, base = 2)
+    , s2 = -log(p2, base = 2)
+    , llb1 = 1 / exp(-0.5 * qchisq(1 - p1, df = 1))
+    , llb2 = 1 / exp(-0.5 * qchisq(1 - p2, df = 1))
+    , jab12 = 1 / (exp(-0.5 * qchisq(1 - p1, df = 1) * (8-1) / 8) * sqrt(8))
+    , jab22 = 1 / (exp(-0.5 * qchisq(1 - p2, df = 1) * (8-1) / 8) * sqrt(8))
+    , lbnor1 = llb1 / (sqrt(exp(1)) * -qnorm(p1/2))
+    , lbnor1 = ifelse(is.infinite(lbnor1), 1, lbnor1)
+    , lbnor2 = llb2 / (sqrt(exp(1)) * -qnorm(p2/2)) # Eq. 16, Wagenmakers (2021)
+  ) |>
+  dplyr::ungroup() |>
+  dplyr::mutate(
+    p1 = papaja::apa_p(p1)
+    , p2 = papaja::apa_p(p2)
+  ) |>
+  papaja::apa_num(na_string = "") |>
+  dplyr::mutate(
+    p = paste0(
+      "$"
+      , ifelse(p1 != "> .999", paste0("(", p1, ", "), "(1.000, ")
+      , ifelse(p2 != "", paste0(p2, "]"), ".000)")
+      , "$"
+    )
+    , s = paste0(
+      "$"
+      , ifelse(s1 != "", paste0("(", s1, ", "), "(0.000, ")
+      , ifelse(s2 != "", paste0(s2, "]"), "\\infty)")
+      , "$"
+    )
+    , jab2 = paste0(
+      "$"
+      , ifelse(jab12 != "", paste0("(", jab12, ", "), "(0.000, ")
+      , ifelse(jab22 != "", paste0(jab22, "]"), "\\infty)")
+      , "$"
+    )
+    , lbnor = paste0(
+      "$"
+      , ifelse(lbnor1 != "", paste0("(", lbnor1, ", "), "(0.000, ")
+      , ifelse(lbnor2 != "", paste0(lbnor2, "]"), "\\infty)")
+      , "$"
+    )
+    , llb = paste0(
+      "$"
+      , ifelse(llb1 != "", paste0("(", llb1, ", "), "(0.000, ")
+      , ifelse(llb2 != "", paste0(llb2, "]"), "\\infty)")
+      , "$"
+    )
+  ) |>
+  dplyr::select(p, s, jab2, lbnor, llb) |>
+  dplyr::mutate(
+    "Bland (2015)" = c("Little or no surprise", "Weak surprise", "Surprise", "Strong surprise", "Very strong surprise")
+    , "Wasserman (2004)" = c("Little or no surprise", "Weak surprise", "Strong surprise", "Very strong surprise
+    ", "")
+  ) |>
+  dplyr::select(-s, -jab2, -lbnor, -llb, s, jab2, lbnor, llb) |>
+  dplyr::rename(
+    "$p$" = p
+    , "$s$" = s
+    , "$\\text{JAB}_{10}(n_\\text{eff} = 8)$" = jab2
+    , "$\\max(\\mathcal{L}_1 / \\mathcal{L}_0)$" = llb
+    , "$\\max(\\text{BF}^{\\mathcal{N}}_{10})$" = lbnor
+  )
+```
+
+
+::: {.landscape}
+
+```{r}
+#| label: tbl-evidence-categories
+#| tbl-cap: "Categorical interpretations of two-sided $p$-values as surprise (evidence against $\\mathcal{H}_0$) and corresponding approximate Bayes factors (evidence).\\newline"
+
+evidence_grades |>
+  kableExtra::kbl(
+    booktabs = TRUE
+    , align = c("l", "l", "l", "c", "c", "c", "c")
+    , escape = FALSE
+    , label = NA
+  ) |>
+  kableExtra::kable_styling(latex_options = "hold_position") |>
+  kableExtra::add_header_above(c(" ", "Grades of surprise" = 2, " ", "Bayesian evidence" = 3)) |>
+  kableExtra::add_footnote(
+    "$\\text{JAB}_{10}$ assuming a unit-information prior centered on the test-value $\\theta_0$. $s = -\\log_2(p)$ is the surprise in bits (\\citeproc{ref-Rafi2020}{Rafi \\& Greenland, 2020}). $\\max(\\text{BF}^{\\mathcal{N}}_{10})$ is the upper limit on the evidence for $\\mathcal{H}_1$ when the prior distribution is normal (\\citeproc{ref-Edwards1963}{Edwards et al., 1963, p. 231})."
+    , notation = "none"
+    , threeparttable = TRUE
+    , escape = FALSE
+  )
+```
+
+:::
+
+
+JAB can be used relate these grades of surprise to Bayesian evidence from objective hypothesis tests.
+@fig-p-jab A shows how the $p$-value relates to $\text{JAB}_{10}$ as a function of the effective sample size.
+Solid white lines represent suggested grades of evidence [@Jeffreys1961; @Lee2014; @Wasserman2000].
+Note that both axes are on the log scale.
+We relate surprise to $\text{JAB}_{10}$ for a common prior choice in objective testing: the unit-information prior centered on the test value $\theta_0$ [@Wagenmakers2022, Ep. 4], that is,
+
+$$
+\text{JAB}_{01} = \sqrt{n_\text{eff}} \; \exp\left\{ -0.5 \; (n_\text{eff}-1) / n_\text{eff} \; F^{-1}_{\chi^2(1)}(1-p) \right\}.
+$$ {#eq-jab-uip}
+As we showed in the previous section, this prior is sufficiently wide to yield an acceptable approximations of the analytic Bayes factor even in small samples.
+
+
+```{r}
+#| label: fig-p-jab
+#| echo: false
+#| warning: false
+#| fig-cap: "Relationship between two-sided $p$-value (surprise) and $\\text{JAB}_{10}$ (evidence) as a function of effective sample size $n_\\text{eff}$. Dark, solid, horizontal lines indicate suggested grades of surprise [e.g., @Bland2015; @Wasserman2004]. $\\text{JAB}_{10}$ is given for the unit-information prior centered on the test-value $\\theta_0$. The color gradient shows the evidence and solid contour lines indicating suggested grades of evidence [@Lee2014; @Wasserman2000]. **A** Relationship across a large range of $n_\\text{eff}$ on logarithmic scale. The dotted lines represent the $\\text{JAB}_{10}$ for the unit-information prior centered on the maximum likelihood estimate $\\hat\\theta$. **B** Shift of the grades of evidence implied by a $p$-value from typically small ($n < 50$) to large effective sample sizes ($n > 250$)." 
+#| fig-width: 10
+#| fig-height: 6
+
+dat <- expand.grid(
+  p = exp(seq(log(0.00005), log(1), length.out = 100))
+  , n = exp(seq(log(1), log(10000), length.out = 100))
+) |>
+  dplyr::mutate(
+    jab = 1 / (sqrt(n) * exp(-0.5 * qchisq(1-p, df = 1) * (n-1)/n))
+    , bicbf = chi2p_bicbf(p, n)
+  )
+
+jab_range_symmetric <- c(-1, 1) * max(abs(range(log(dat$jab))))
+
+plot_settings <- list(
+  scale_y_continuous(
+    expand = expansion(0, 0)
+    , breaks = c(p_boundaries)
+    , labels = format(c(p_boundaries), scientific = FALSE, drop0trailing = TRUE)
+    , trans = "log"
+    , name = bquote("Wald" ~ italic(p) * "-value")
+  )
+  , theme_minimal(base_size = 16)
+  , theme(
+    axis.ticks.length = unit(5, "pt")
+    , axis.ticks.x = element_line()
+    , axis.ticks.y = element_line()
+    , plot.margin = margin(0.5, 0.5, 0.5, 0.5, "cm")
+    , axis.title.x = element_text(margin = margin(t = 0.1, unit = "cm"))
+    , axis.title.y = element_text(margin = margin(r = -0, unit = "cm"))
+    , axis.text.x = element_text(angle = 30, hjust = 1)
+  )
+)
+
+evidence_labels <- tibble::tibble(
+  n = c(32, 67, 120, 210, 450, 1100, 2000, 3700) * 1.15
+  , p = exp(log(0.0000002) + 1.75 * log(n))
+  , label = c(
+    "Extreme", "Very strong", "Strong", "Moderate"
+    , "Anecdotal", "Moderate", "Strong", "Very strong"
+  )
+  , angle = -c(13.5, 20, 20, 20, 22, 23, 24, 25)
+)
+
+p1 <- ggplot(dat) +
+  aes(x = n, y = p) +
+  geom_raster(aes(fill = log(jab)), interpolate = TRUE) +
+  geom_hline(yintercept = p_boundaries[1:4], alpha = 0.4) +
+  geom_contour(
+    aes(z = bicbf)
+    , color = "white"
+    , linetype = "dotted"
+    , breaks = bf_breaks[bf_breaks != 1]
+  ) +
+  geom_textcontour(
+    aes(z = jab, label = to_reciprocal(after_stat(level)))
+    , color = "white"
+    , breaks = bf_breaks[!bf_breaks %in% c(1/100, 1)]
+    , linewidth = 0.8
+  ) +
+  geom_text(
+    aes(x = n, y = p, label = label, angle = angle)
+    , data = evidence_labels
+    , color = "white"
+    , fontface = "bold"
+    , size = 5
+    , hjust = 0.5
+  ) +
+  guides(
+    x = guide_axis_logticks()
+    , y = guide_axis_logticks()
+  ) +
+  plot_settings +
+  scale_x_continuous(
+    expand = expansion(0, 0)
+    , breaks = c(1, 3, 5, 10, 20, 50, 100, 250, 500, 1000, 2500, 5000, 10000)
+    , trans = "log"
+    , name = bquote("Effective sample size" ~ italic(n)["eff"])
+  ) +
+  scale_fill_viridis_c(guide = "none", option = "E", limits = jab_range_symmetric)
+
+dat <- expand.grid(
+  p = exp(seq(log(0.00005), log(1), length.out = 100))
+  , n = seq(1, 250, length.out = 100)
+) |>
+  transform(
+    jab = 1 / (sqrt(n) * exp(-0.5 * qchisq(1 - p, df = 1) * (n - 1) / n))
+    , jab_pnpi = 1 / (sqrt(pi / 2) * jab:::jab_pnpi(p, n))
+  )
+
+evidence_labels <- tibble::tibble(
+  p = c(0.00008, 0.0003, 0.001, 0.0035, 0.012) * 1.15
+  , n = 130 * exp(p)
+  , label = c(
+    "Extreme", "Very strong", "Strong", "Moderate", "Anecdotal"
+  )
+  , angle = -7.5
+)
+
+p2 <- ggplot(filter(dat, n > 1)) +
+  aes(x = n, y = p) +
+  stat_contour_filled(
+    aes(z = jab, fill = after_stat(level))
+    , geom = "polygon"
+    , color = NA
+    , linetype = "22"
+    , breaks = c(1/30, 1.01, 3, 10, 30, 100, Inf)
+  ) +
+  geom_hline(yintercept = p_boundaries[1:4], alpha = 0.4) +
+  geom_textcontour(
+    aes(z = jab, label = to_reciprocal(after_stat(level)))
+    , color = "white"
+    , breaks = c(1, 3, 10, 30, 100)
+    , linewidth = 0.8
+  ) +
+  geom_text(
+    aes(label = label, angle = angle)
+    , data = evidence_labels[1:5, ]
+    , color = "white"
+    , fontface = "bold"
+    , size = 5
+  ) +
+  # Surprise category labels in the right margin
+  annotate(
+    "text", x = I(1.07), y = c(exp((log(0.001) + log(0.0001))/2), exp((log(0.01) + log(0.001))/2), exp((log(0.05) + log(0.01))/2))
+    , label = c("Very strong\nsurprise", "Strong\nsurprise", "Surprise")
+    , angle = 270
+    , color = "black"
+    , fontface = "bold"
+    , size = 4.5
+    , hjust = 0.5
+    , vjust = 0
+    , lineheight = 0.95
+  ) +
+   guides(
+    y = guide_axis_logticks()
+  ) +
+  plot_settings +
+  scale_x_continuous(
+    expand = expansion(0, 0)
+    , breaks = c(5, seq(50, 500, 50))
+    , name = bquote("Effective sample size" ~ italic(n)["eff"])
+  ) +
+  scale_fill_viridis_d(guide = "none", option = "E", begin = 0.2, end = 0.8) +
+  coord_cartesian(clip = "off") +
+  theme(
+    plot.margin = margin(0.5, 1.5, 0.5, 0.5, "cm")
+  )
+
+
+p1 + p2 + 
+  plot_layout(
+    axes = "collect"
+    , width = c(2, 1)
+  ) + 
+  plot_annotation(tag_levels = "A")
+```
+
+
+Several observations can be made about the relationship between the surprise expressed in the $p$-value and the evidence as quantified by the Bayes factor. 
+First, it is clear from @fig-p-jab A that the Bayes factor implied by a fixed $p$-value varies with the effective sample size.
+Fixed $p$-values are represented by dark horizontal lines.
+In contrast, in small samples the $\text{JAB}_{10}$ increases with the effective sample size ($n_\text{eff} \lessapprox 10$) but then decreases, as shown in @fig-p-jab B and highlighted in @fig-p-jab A.
+Consequently, $p = .01$ may constitute moderate evidence against $\mathcal{H}_0$ when $n_\text{eff} = 50$ ($\text{JAB}_{10} = `r round(1/uip_jabp(0.01, 50), 2)`$), but moderate evidence \emph{in favor} of $\mathcal{H}_0$ when $n_\text{eff} = 10{,}000$, $\text{JAB}_{10} = 1/`r round(uip_jabp(0.01, 10000), 2)`$.
+This is an example of the Jeffreys-Lindley paradox [@Wagenmakers_2022].
+The fact that the evidence implied by a $p$-value depends on sample size implies that there is no simple relationship between the grades of surprise and analogous proposals of grades of evidence [@Lee2014; @Wasserman2000].
+We find good agreement between grades of surprise and grades of evidence for an effective sample size of $n_\text{eff} \approx 8$:
+For example, strong surprise ($p = .005$) coincides with strong evidence, $\text{JAB}_{10} = `r round(1/uip_jabp(0.005, 8), 2)`$.
+But note that this is a cherry-picked point of comparison:
+At $n_\text{eff} \approx 8$ the Bayes factor is near the theoretical upper bound $\max(\text{BF}^{\mathcal{N}}_{10})$ for this class of prior distribution, @tbl-evidence-categories, [@Edwards1963, p.\ 231].
+As effective sample size decreases or increases, strong surprise ($p = .005$) corresponds to decreasing evidence.
+For example, moving from $n_\text{eff} = 8$ to $n_\text{eff} = 80$ halves the evidence, $\text{JAB}_{10} = `r round(1/uip_jabp(0.005, 80), 2)`$, turning strong into moderate evidence---a shift by a full grade.
+The solid white lines in @fig-p-jab show that for $n_\text{eff} > 20$ the surprise $-\log(p)$ has to increase approximately linearly for the implied evidence to remain constant [@Benjamin_2017].
+This means that changes to the effective sample size strongly affect the evidence in small samples, but become less consequential as the effective sample size increases.
+This decelerating decrease in the evidence implied by a fixed $p$-value can be seen more clearly when effective sample size is shown in its natural scale, @fig-p-jab B.
+The solid white lines show that for fixed evidence the surprise $-\log(p)$ decreases more rapidly when effective sample size increases from 5 to 20 than when it increases from 235 to 250.
+This shows that the relationship between surprise and evidence depends on effective sample size and that surprise is generally larger than the implied evidence for $\mathcal{H}_1$ relative to $\mathcal{H}_0$.
+
+The second observation pertains to the effect that the location of the unit-information prior has on the relationship between surprise and evidence in small samples.
+Centering the unit-information prior on the maximum likelihood estimate $\hat\theta$ yields [@Wagenmakers2022, Eq.\ 5]
+
+$$
+\begin{aligned}
+\text{JAB}_{01}^{(\hat\theta)} & = \sqrt{n_\text{eff}} \; \exp\left\{ -0.5 \; F^{-1}_{\chi^2(1)}(1-p) \right\}, \\
+\end{aligned}
+$$ {#eq-jab-uip-mle}
+which is equal to the Bayes factor approximation based on $\Delta\text{BIC}$ [@Wagenmakers_2007],
+
+$$
+\begin{aligned}
+\text{BF}_{01} & \approx \exp\left(-0.5 \; \Delta\text{BIC}_{01}\right) \\
+& = \exp\left[-0.5 \; \left\{\Lambda - \log(n_\text{eff})\right\}\right] \\
+& = \sqrt{n_\text{eff}} \; \exp\left\{ -0.5 \; F^{-1}_{\chi^2(1)}(1-p) \right\} \\
+& = \text{JAB}_{01}^{(\hat\theta)}
+\end{aligned}
+$$ {#eq-jab-bic}
+exactly with a $p$-value from a likelihood ratio test and $\Lambda = 2 \; \log(\mathcal{L}_{1} / \mathcal{L}_{0})$. 
+This pseudoprior amounts to using the data twice---to inform the prior distribution under $\mathcal{H}_1$ and to test $\mathcal{H}_1$.
+The dotted lines in @fig-p-jab A show the relationship between this $\text{JAB}_{10}^{(\hat\theta)}$ and $p$ as a function of $n_\text{eff}$.
+Comparing the dotted to the solid lines shows that, in small samples, $\text{JAB}_{10}^{(\hat\theta)}$ overstates the evidence against $\mathcal{H}_0$.
+As the effective sample size decreases, the dotted lines continue to climb approximately linearly, whereas the solid lines slope downwards.
+However, this divergence decreases as $p$ or the effective sample size increases,
+
+```{r}
+#| label: jab-vs-bic
+
+bicbf <- chi2p_bicbf(0.005, 10)
+jabbf <- uip_jabp(0.005, 10)
+```
+
+$$
+\frac{\text{JAB}_{01}^{(\hat\theta)}}{\text{JAB}_{01}} = \exp\left\{ -0.5 \; F^{-1}_{\chi^2(1)}(1-p) \right\}^{1/n_\text{eff}}.
+$$
+For example, at modest $n_\text{eff} = 10$ and strong surprise of $p = .005$, $\text{JAB}_{10}^{(\hat\theta)}$ overstates the evidence against $\mathcal{H}_0$ by a factor of $\text{JAB}_{01}^{(\hat\theta)} / \text{JAB}_{01} = `r round(1/bicbf, 2)` / `r round(1/jabbf, 2)`= `r round(1/bicbf / (1/jabbf), 2)`$.
+
+A third observation from @fig-p-jab A pertains to the evidence corresponding to $p > .1$.
+In line with the interpretation of $p$ as surprise, in very small samples ($n_\text{eff} < 9$) such results correspond to little or no evidence either against $\mathcal{H}_0$ or for $\mathcal{H}_1$.
+In moderate ($9 < n_\text{eff} < 100$) and large samples ($100 < n_\text{eff} < 900$), however, $p > .1$ may indeed correspond to moderate or even strong evidence \emph{in favor of} $\mathcal{H}_0$.
+From a Bayesian perspective, the lack of surprise implied by $.1 < p < 1$ can correspond to meaningful evidence in favor of $\mathcal{H}_0$, if the sample is sufficiently large.
+
+Fourth, JAB can be used to derive lower and upper bounds on the Bayes
+factor.
+For simplicity, consider $\text{JAB}_{01}^{(\hat\theta)}$.
+The lower bound of the evidence for a given $p$ is reached when $n_\text{eff} = 1$,
+
+$$
+\min(\text{JAB}_{01}^{(\hat\theta)}) = \exp\left\{-0.5 \; F^{-1}_{\chi^2(1)}(1-p)\right\}.
+$$
+This is the lower bound on the likelihood ratio, @tbl-evidence-categories, [@Edwards1963, p. 228; @Berger1987, p. 116].
+For a comprehensive review on other methods to obtain lower bounds on the Bayes factor see @Held2018.
+Conversely, the upper bound on the evidence for $\mathcal{H}_0$ for a given effective sample size $n_\text{eff}$ is reached when $p \to 1$ and thus
+
+$$
+\max(\text{JAB}_{01}) = \sqrt{n_\text{eff}}.
+$$ {#eq-max-jab}
+
+This simple expression holds regardless of the center of the unit-information prior and is a useful reference point when planning studies or evaluating claims about the absence of an effect based on a large $p$-value.
+
+It is clear from @eq-jab that the relationship between the $p$-value and the Bayes factor depends on the prior distribution under $\mathcal{H}_1$.
+The results for the unit-information prior are attractive because of its popularity in objective Bayesian hypothesis testing, but more narrow priors are appropriate in the presence of strong background knowledge.
+The effect of different prior distributions on $\text{JAB}_{01}$ can be explored through a prior sensitivity analysis [@Sinharay_2002].
+Changing the prior simply scales $\text{JAB}_{0i}$ by the inverse ratio of the prior densities at $\hat\theta$ [@Ly_2022]:
+
+$$
+\begin{aligned}
+\frac{\text{JAB}_{02}}{\text{JAB}_{01}} & = \frac{A_2}{A_1} = \frac{g(\hat \theta \mid \mathcal{H}_1)}{g(\hat \theta \mid \mathcal{H}_2)} \\
+\text{JAB}_{02} & = \text{JAB}_{01} \; \frac{g(\hat \theta \mid \mathcal{H}_1)}{g(\hat \theta \mid \mathcal{H}_2)}.
+\end{aligned}
+$$
+Therefore, the ratio of the prior densities at $\hat\theta$ quantifies the change in evidence caused by assuming a different prior distribution.
+This ratio may also be thought of as a measure of relative prior-data conflict [@Young_1996].
+It is worth repeating here that JAB is most accurate for objective uninformed prior distributions unless the sample size is large.
+Hence, this approximate prior sensitivity (or prior-data conflict) analysis is best suited to compare relatively wide prior distributions that place non-negligible mass near $\hat\theta$ in large samples.
+
+# Concluding Comments
+
+By relating the $p$-value to Jeffreys's approximate Bayes factor (JAB) we have bridged the gap between two seemingly incompatible statistical concepts:
+the surprise quantified by the $p$-value and the relative evidence quantified by the Bayes factor (BF) from an objective Bayesian hypothesis test.
+Our investigation of JAB, with the unit-information prior as a running example, shows that
+
+1. JAB approximates the BF well when the sampling distribution of the maximum likelihood estimate is approximately normal and it is used with objective, relatively vague priors or in large samples.
+2. even in small samples (e.g., $n_\text{eff} = 5$), the unit-information prior yields an accurate approximation. A reanalysis of 704 published $t$-tests showed that, in practice, JAB also gives a fair approximation to the commonly used default JZS-Bayes factors (@fig-jabp-jzs).
+3. the relative evidence implied by a $p$-value depends on sample size. For example, with a unit-information prior a $p = .05$ at $n_\text{eff} = 100$ yields $\text{JAB}_{01} = 1.5$, meaning weak support in favor of the null hypothesis.
+4. common verbal scales [e.g., $p < . 05$ = "strong surprise", @Wasserman2004] do not translate to stable Bayesian evidence categories. For the unit-information prior, they only align with at $n_\text{eff} \approx 8$, at which point the Bayes factor approaches its theoretical upper bound (@tbl-evidence-categories). At common sample sizes in the empirical sciences of $2 < n_\text{eff} < 200$, $p \in [.05, .001]$ often fall into lower Bayesian evidence categories (e.g., "Anecdotal evidence" rather than "Strong surprise", @fig-jabp-jzs).
+5. for the unit-information prior and $n_\text{eff} > 100$, $p > .1$ corresponds to moderate or strong evidence for $\mathcal{H}_0$ relative to $\mathcal{H}_1$---contradicting the common heuristic that non-significance is evidentially uninformative (@fig-jabp-jzs). The upper bound $\max(\text{JAB}_{01}) = \sqrt{n_\text{eff}}$ provides a reference point (@eq-max-jab).
+
+Finally, we believe that JAB also has practical utility.
+JAB can help to distinguish between a large $p$-value that indicates the absence of an effect and one reflecting ambiguous results.
+A Bayes factor close to 1, indicating that the data are equally likely under $\mathcal{H}_0$ and $\mathcal{H}_1$, should prompt researchers to avoid strong claims and collect additional data or design a more informative study.
+Hence, JAB can be a useful supplement to $p$-values, one that can be conveniently calculated from routinely reported statistics.
+
+Readers of the scientific literature may particularly benefit from expressions that allow quick back-of-the-envelope calculations to evaluate a reported result.
+The upper bound $\max(\text{JAB}_{01}) = \sqrt{n_\text{eff}}$ may be used to evaluate claims about the absence of effects.
+Wagenmakers [-@Wagenmakers2022, Eq. 9] used JAB to develop the $3p\sqrt{n}$-rule, an even simpler approximation that requires only $p$ and $n_\text{eff}$ [also see @KagerMeesterinpress],
+
+$$
+\text{JAB}_{01}^{(\hat\theta)} \approx
+\begin{cases}
+\begin{aligned}
+3 p & \sqrt{n_\text{eff}} & \quad \text{if} \; \phantom{.10 < } & p \leq .10 \\
+\sqrt{p} & \sqrt{n_\text{eff}} & \text{if} \; .10 < & p \leq .50 \quad 
+\text{(simpler)} \\
+\; \frac{4}{3} p^{2/3} & \sqrt{n_\text{eff}} & \text{if}  \; .10 < & p \leq .50 \quad \text{(more precise)} \\
+p^{1/4} & \sqrt{n_\text{eff}} & \text{if} \; \phantom{.10 < } & p > .50,
+\end{aligned}
+\end{cases}
+$$
+for a unit-information prior centered on the maximum likelihood estimate $\hat\theta$.
+And because it approximates Bayes factors, the evidence expressed in JAB provides a valid estimate of the evidence even when the data were sampled until $p < \alpha$ (optional stopping).
+So, JAB can be a computationally cheap alternative to a full sequential Bayesian analysis, i.e., when continuously monitoring the evidence as the data come in [@Rouder_2014; @de_Heide_2020; @Ramdas2023; @Wagenmakers2026].
+Taken together this is why we believe that JAB can help authors, reviewers, and readers of the scientific literature better interpret empirical results.
+
+
+# References
+
+::: {#refs}
+:::
+
+
+# Appendix {.appendix}
+
+\renewcommand{\thesubsection}{\Alph{appendix}.\arabic{subsection}}
+
+# What is Effective Sample Size $n_\text{eff}$? {#sec-neff}
+
+In the main text, we largely glossed over an important issue:
+in @eq-jab, what is the effective sample size $n_\text{eff}$? The term $\sqrt{n_\text{eff}}$ is the denominator after factoring the standard error into $\text{SE}(\hat\theta) = \sigma / \sqrt{n_\text{eff}}$, where $\sigma$ is independent of sample size.
+$n_\text{eff}$ is a function of sample size and scales the standard deviation of the asymptotic sampling distribution of $\hat \theta$.
+Hence, the correct definition of $n_\text{eff}$ depends on $\theta$ and is calculated differently for each model and parameterization.
+Determining the correct $n_\text{eff}$ can be difficult in more complex models.
+In this case it may be more convenient to use @eq-jab with the standard error $\text{SE}(\hat \theta)$ included:
+
+$$
+\text{JAB}_{01} = [\sqrt{2 \pi}~\text{SE}(\hat\theta)~g(\hat \theta \given \mathcal{H}_1)]^{-1} \; \exp(-0.5 \; W).
+$$
+
+For the purpose of this paper, factoring the the standard error clarifies that the relationship between $p$-value and Bayes factor depends on sample size.
+In the following, we show a simple derivation of $n_\text{eff}$ for the applications shown in @fig-jabp-jzs and @fig-jab-prop.
+@Berger2013 provide a general treatment of effective sample size in the linear model [also see @Pauler1998].
+
+
+## One-sample $t$-test of the mean
+
+In the case of a one-sample $t$-test, $\hat \theta = \hat \mu$---the
+sample mean---and the standard error is
+$\text{SE}(\hat \theta = \hat \mu) = \hat \sigma / \sqrt{n}$. Here,
+the effective sample size is simply the number of observations,
+$n_\text{eff} = n$, and $\hat\sigma$ is the estimated population standard deviation. Similarly, in the paired-sample $t$-test,
+$\hat \theta = \hat \mu_\Delta$---the sample mean of the differences
+between the paired observations---and the standard error is
+$\text{SE}(\hat \theta = \hat \mu_\Delta) = \hat \sigma_\Delta / \sqrt{n_\Delta}$.
+Now, the effective sample size is the number of differences or,
+equivalently, the number of pairs, $n_\text{eff} = n_\Delta$.
+
+
+## Two-sample $t$-tests of means
+
+In the independent sample $t$-test, $\hat \theta = \hat \mu_1 - \hat \mu_2 = \Delta \hat \mu$---the difference between the sample means---and the standard error is
+
+$$
+\begin{aligned}
+\text{SE}(\hat \theta = \Delta \hat \mu) & = \hat \sigma_p \; \sqrt{1/n_1 + 1/n_2} \\
+& = \frac{ \hat \sigma_p }{ \sqrt{(n_1 \; n_2) / (n_1 + n_2)} },
+\end{aligned}
+$$
+where $\hat \sigma_p$ is the pooled estimate of the population standard deviation, i.e. the assumedly *common* standard deviation estimated using the data from both samples of size $n_1$ and $n_2$.
+So here, the effective sample size $n_\text{eff}$ is half the harmonic mean of the two sample sizes,
+
+$$
+n_\text{eff} = H(n_1, n_2) / 2 = (n_1 \; n_2) / (n_1 + n_2),
+$$
+an average dominated by the smaller sample size.
+In balanced designs, where $n = n_1 = n_2$, this expression simplifies to $n_\text{eff} = n / 2$, i.e., half the number of observations per group.
+
+
+## Two-sample $z$-test of proportions
+
+For the two-proportion $z$-test (and Pearson's $\chi^2$-test for $2\times$-contigency tables), the effective sample size can be derived from the formula for the asymptotic standard error of the assumedly common proportion $\widehat{p_p} = (y_1 + y_2) / (n_1 + n_2)$ [@Agresti_2006, p. 26],
+
+$$
+\text{SE}(\hat\theta = \widehat{p_p}) = \sqrt{ \widehat{p_p} (1 - \widehat{p_p}) } \, \sqrt{ 1/n_1 + 1/n_2 }.
+$$
+Hence, as for the comparison of independent means, $n_\text{eff} = (n_1 \; n_2) / (n_1 + n_2)$.
+Similarly, for the test of log odds ratio the large-sample approximation of the standard error [@Agresti_2006, p. 30],
+
+$$
+\begin{aligned}
+\text{SE}(\hat{\theta} = \log{\widehat{\text{OR}_p}}) & = \sqrt{ \frac{1}{y_1} + \frac{1}{y_2} + \frac{1}{n_1 - y_1} + \frac{1}{n_2 - y_2} } \\
+& = \sqrt{ \frac{1}{n_1 \, \widehat{p_p}} + \frac{1}{n_2 \, \widehat{p_p}} + \frac{1}{n_1 (1 - \widehat{p_p})} + \frac{1}{n_2 (1 - \widehat{p_p})} } \\
+& =  \sqrt{ \frac{1}{\widehat{p_p} (1 - \widehat{p_p})} } \, \sqrt{ 1/n_1 + 1/n_2 }.
+\end{aligned}
+$$
+
+
+# Likelihood ratio approximation for one- and two-sample $t$-tests of means {#sec-llr}
+
+\setcounter{subsection}{0}
+
+In @eq-jab, $W$ is used to approximate the scaled log likelihood ratio $\Lambda = 2 \; \log(\mathcal{L}_{1} / \mathcal{L}_{0})$, because $W$ is asymptotically equivalent to $\Lambda$ under standard regularity conditions [@Buse_1982; @Engle1984, p. 798; @Vaart_1998, p. 227].
+Further, @eq-w-p shows that the Wald statistic $W$ can be calculated from its corresponding $p$-value.
+However, the $p$-values shown in @fig-jabp-jzs are based on the $t$-statistic.
+When these $p$-values are transformed to an approximate Wald statistic $W_t$ to calculate JAB, we deviate from the original derivation of JAB in two ways:
+(1) The underlying $t$-statistic is based on a standard error that relies on the unbiased estimate of the population variance (Bessel's correction, $n - 1$).
+The Wald statistic, however, is based on the uncorrected maximum likelihood estimate of the variance.
+(2) The $p$-value is based on the $t$-distribution rather than the standard normal
+distribution.
+@fig-jabp-jzs illustrates the consequences of these deviations.
+
+
+```{r}
+#| label: fig-jab-jzs
+#| fig-cap: !expr glue::glue("Linear relationships between JZS-Bayes factor and $p$-value-based JAB for <<nrow(t_data)>> $t$-test results collected by @Aczel_2018 and @Wetzels_2011. Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size. The solid grey line shows the estimated linear relationship between $p$-values and Bayes factors.", .open = "<<", .close = ">>")
+#| #| fig-height: 7
+#| fig-width: 7.7
+
+(t_data |>
+  ggplot() +
+    aes(y = bf01) +
+    # stat_function(aes(x = p), fun = minbf, color = grey(0.7), linetype = "22") +
+    geom_smooth(aes(x = pos), formula = "y ~ x", method = "lm", fullrange = TRUE, color = grey(0.75), se = FALSE, linewidth = 0.8) +
+    geom_abline(slope = 1, intercept = 0) +
+    geom_point(aes(x = pos, fill = neff, shape = "p"), color = "white", size = 3) +
+    geom_point(aes(x = jab_llr, fill = neff, shape = "jab"), color = "white", size = 3) +
+    scale_shape_manual(values = c(21, 24), labels = c(bquote("JAB"["01"]), bquote("One-sided"~italic(p))), name = "Approximation", guide = guide_legend(override.aes = list(fill = "black", size = 4), reverse = TRUE)) +
+    scale_fill_viridis_c(option = "F", begin = 0.3, end = 0.8, direction = -1, trans = "log", breaks = c(2, 5, 10, 20, 50, 125, 300), name = bquote(italic(n)["eff"])) +
+    scale_x_continuous(
+      trans = "log"
+      , breaks = bf_breaks
+      , labels = bf_labels
+    ) +
+    scale_y_continuous(
+      trans = "log"
+      , breaks = bf_breaks
+      , labels = bf_labels
+    ) +
+    coord_fixed(ratio = 1) +
+    labs(x = bquote("Approximate "*BF["01"]), y = bquote("JZS-"*BF["01"])) +
+    facet_wrap(~ type, ncol = 2) +
+    papaja::theme_apa(base_size = 14, box = TRUE) +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1)
+      , legend.box = "horizontal"
+      , legend.title = element_text(hjust = 0.5)
+      , legend.margin = margin(0, 4, 0, 4)
+    )) |>
+    lemon::reposition_legend(
+      position = "center"
+      , panel = "panel-2-2"
+    )
+```
+
+
+To illustrate the quality of the approximation when its assumptions are met, @fig-jab-jzs shows the results using the exact likelihood ratio, which can be calculated from the $t$-value [@Francis2016; @Francis2022; @Murtaugh2014; @Kendall1961, p. 225],
+
+$$
+\log(\mathcal{L}_{1} / \mathcal{L}_{0}) = \frac{N}{2}\log\bigg(1 + \frac{t^2}{N - k}\bigg),
+$$
+where $N$ is the total sample size and $k$ is the number of samples.
+The term $N - k$ represents the residual degrees of freedom, which serve as Bessel's correction for the unbiased estimate of the population variance.
+As noted above, this is necessary because the likelihood ratio is based on the uncorrected maximum likelihood estimate of the variance.
+We have found that the likelihood ratio approximation based on $p$ can similarly
+be improved if the approximate $W_t$ is adjusted by a corrective factor of $N / (N - k)$ [see also @Bickel_2025],
+
+$$
+\begin{aligned}
+W_t & = \left\{ F^{-1}_{\mathcal{N}(0,1)}(p_t/2) \right\}^2 \\
+   & \approx \frac{(\bar y - \mu_0)^2}{\sum{(y_i - \mu_0)^2} / \{(N - k) \; n_\text{eff} \} } \\ \\
+W & \approx W_t \frac{N}{N - k} \\
+  & \approx \frac{(\bar y - \mu_0)^2}{\sum{(y_i - \mu_0)^2} / (N \; n_\text{eff})},
+\end{aligned}
+$$
+where $y_i$ are samples from the population and $\mu_0$ is the population mean under $\mathcal{H}_0$.
+Hence,
+
+$$
+\text{JAB}_{01} \approx A \; \sqrt{n_\text{eff}} \; \exp\left(-0.5 \; W_t\right)^{N/(N - k)}.
+$$
+The correction yields an approximate $t$ statistic but calculated using the maximum
+likelihood estimate of the variance.
+@fig-bf-t-z shows the bias in JAB for a one-sample $t$-test when $W$ approximated from $p$, with and without the correction, relative to the analytic likelihood ratio.
+Both approximations work well even in relatively small samples---$n > 10$
+and $n > 5$, respectively---and in particular for $p > .05$.
+
+
+
+
+```{r}
+#| label: fig-bf-t-z
+#| fig-cap: "Bias of likelihood ratio approximations from $p$ of a one-sample $t$-test ($W_t$; left panel) and with additional correction ($N / (N - 1)$; right panel). The grey area shows the margin of error of a factor of 3 [@Jeffreys1961, p. 433]."
+#| warning: false
+#| fig.width: 5.5
+#| fig.height: 4
+
+deflation <- expand.grid(
+  p = c(0.5, 0.05, 0.005, 0.001)
+  , n = seq(2, 75, by = 1)
+) |>
+  dplyr::mutate(
+    t = qt(p/2, df = n - 1)
+    , llr = n/2 * log(1 + t^2 / (n - 1)) # Stuart & Kendal (1961, p225)
+    , llr_approx = qchisq(1 - p, df = 1) # qnorm(p/2)^2
+    , llr_approx_cor = llr_approx
+    , jab = exp(0.5 * (2 * llr))
+    , jabp = exp(0.5 * llr_approx)
+    , jabp_cor = exp(0.5 * llr_approx_cor)^(n / (n - 1))
+  )
+
+common_elements <- list(
+  geom_hline(yintercept = 1, color = grey(0.7))
+  , geom_hline(yintercept = c(3, 1/3), linetype = "22", color = grey(0.7))
+  , geom_line(linewidth = 1.25)
+  , scale_y_continuous(trans = "log", breaks = c(1/1000, 1/100, 1/10, 1/3, 1, 3, 10), labels = MASS::fractions, limits = range(c(deflation$jabp/deflation$jab, 3)) * c(1/2, 1))
+  , scale_color_viridis_c(option = "E", trans = "log", begin = 0.1, end = 0.9)
+  , guides(color = "none")
+  , labs(
+    x = bquote(italic(n))
+    , y = bquote("Bias ["~x / (L[1]/L[0]) * "]")
+    , color = bquote("JAB"["10"])
+  )
+  , papaja::theme_apa()
+)
+
+p1 <- ggplot(deflation) +
+  aes(x = n, y = jabp/jab, color = p, group = p) +
+  geom_rect(aes(xmin = -Inf, xmax = Inf, ymin = 1/3, ymax = 3), fill = grey(0.95), color = FALSE) +
+  geom_vline(xintercept = 10, color = grey(0.7)) +
+  annotate("text", x = 17, y = 1/4, label = deparse(bquote(italic(n) == 10)), color = grey(0.7), hjust = 0, vjust = 1, parse = TRUE) +
+  common_elements +
+  geom_text(aes(x = n - 40, y = jabp/jab, label = paste0("p = ", papaja::apa_p(p))), color = "black", hjust = 0, vjust = 0.5, data = dplyr::filter(deflation, n == 2)) +
+  scale_x_continuous(breaks = \(x) {b = scales::extended_breaks()(x); b[b >= 0]}, limits = c(-40, 75)) +
+  ggtitle(bquote(exp(0.5 ~ italic(W["t"]))))
+
+p2 <- ggplot(deflation) +
+  aes(x = n, y = jabp_cor/jab, color = p, group = p) +
+  geom_rect(aes(xmin = -Inf, xmax = Inf, ymin = 1/3, ymax = 3), fill = grey(0.95), color = FALSE) +
+  geom_vline(xintercept = 5, color = grey(0.7)) +
+  annotate("text", x = 12, y = 1/4, label = deparse(bquote(italic(n) == 5)), color = grey(0.7), hjust = 0, vjust = 1, parse = TRUE) +
+  common_elements +
+  scale_x_continuous(breaks = \(x) {b = scales::extended_breaks()(x); b[b >= 0]}, limits = c(0, 75)) +
+  ggtitle(bquote(exp(0.5 ~ italic(W["t"]))^{N/(N-1)}))
+
+p1 + p2 + 
+  plot_layout(axes = "collect", widths = c(1, 2/3)) & # guides = "collect", 
+  theme(panel.border = element_rect(colour = "black", fill = NA))
+```
+
+
+# Derivation of JAB {#sec-jab-derivation}
+
+\setcounter{subsection}{0}
+
+@Jeffreys1961 did not provide a formal justification for the approximation
+
+$$
+\text{p}(\hat\theta \given \mathcal{H}_1) = \int \mathcal{N}(\hat\theta \given \theta, \text{SE}(\hat\theta)^2) \; g(\theta \given \mathcal{H}_1) \; d\theta \approx g(\hat\theta \given \mathcal{H}_1),
+$$ {#eq-ml-approx}
+which is central to JAB.
+Here we try to provide such a justification with sufficient detail to be understood by a wider audience.
+
+## Dirac limit
+
+The Dirac limit is one way to justify the approximation.
+The normal distribution in @eq-ml-approx becomes infinitely concentrated at the point $\hat\theta = \theta$ and converges to a Dirac delta function $\delta(\theta - \hat\theta)$---a spike at $\hat\theta$---as $n \to \infty$ and $\text{SE}(\hat\theta) \to 0$.
+Because of the "sifting property" of the Dirac delta function [@Bracewell1999, p. 79; @Roden2014, p. 40], 
+
+$$
+\lim_{\text{SE}(\hat\theta) \to 0} \text{p}(\hat\theta \given \mathcal{H}_1) = \int \delta(\theta - \hat\theta) \, g(\theta \given \mathcal{H}_1) \; d\theta = g(\hat\theta \given \mathcal{H}_1)
+$$
+for any prior distribution $g()$ continuous at $\hat\theta$.
+This shows that the asymptotic approximation applies similarly to other likelihoods that are asymptotically concentrated.
+For finite sample sizes, the quality of the approximation depends on the rate of concentration.
+
+## Chib's identity
+
+The Dirac limit provides a justification for @eq-ml-approx in the limit of infinite data.
+
+Chib's [-@Chib_1995; @Besag_1989] identity provides an alternative justification [c.f. @Rougier_2020].
+Assuming that $\text{p}(\hat\theta \given y, \mathcal{H}_1) > 0$,
+
+$$
+\text{p}(y \given \mathcal{H}_1) = \frac{\text{p}(y \given \hat\theta, \mathcal{H}_1)}{\text{p}(\hat\theta \given y, \mathcal{H}_1)} \; g(\hat\theta \given \mathcal{H}_1).
+$$
+The Bayes factor is 
+
+$$
+\begin{aligned}
+\text{BF}_{01} & = \frac{\text{p}(y \given \mathcal{H}_0)}{\text{p}(y \given \mathcal{H}_1)} \\
+& = \underbrace{\frac{\text{p}(y \given \theta_0, \mathcal{H}_0)}{\text{p}(y \given \hat\theta, \mathcal{H}_1)}}_{\text{Likelihood ratio} \; \mathcal{L}_0 / \mathcal{L}_1} \frac{\text{p}(\hat\theta \given y, \mathcal{H}_1)}{g(\hat\theta \given \mathcal{H}_1)}.
+\end{aligned}
+$$
+
+Jeffreys’s approximation is obtained by replacing the posterior density by a normal distribution.
+Asymptotic Bayesian theory establishes that (under suitable regularity conditions) the asymptotic posterior distribution of $\theta$ is normal with mean equal to the MLE $\hat\theta$ and variance equal to the squared standard error $\text{SE}(\hat\theta)^2$ [@Held_2020, p. 204 ff.].
+If the posterior is approximately $\mathcal N(\hat\theta, \mathrm{SE}(\hat\theta)^2)$, then
+
+$$
+\begin{aligned}
+\text{BF}_{01} & = \frac{\mathcal{L}_0}{\mathcal{L}_1} \; \frac{\left\{ \sqrt{2 \pi} \; \text{SE}(\hat\theta) \right\}^{-1}}{g(\hat\theta \given \mathcal{H}_1)} \\
+& \approx \frac{1}{\sqrt{2 \pi} \; \text{SE}(\hat\theta) \; g(\hat\theta \given \mathcal{H}_1)} \; \exp\left( -0.5 \; W \right) \\
+& = \frac{1}{\sqrt{2 \pi} \; \sigma \; g(\hat\theta \given \mathcal{H}_1)} \; \sqrt{n_\text{eff}} \; \exp\left( -0.5 \; W \right) \\
+& = A \; \sqrt{n_\text{eff}} \; \exp\left( -0.5 \; W \right) \\
+& = \text{JAB}_{01},
+\end{aligned}
+$$
+because the Wald-statistic $W$ is asymptotically equivalent to $2 \, \log(\mathcal{L}_1 / \mathcal{L}_0)$ under standard regularity conditions [@Buse_1982; @Engle1984, p. 798; @Vaart_1998, p. 227].
+
+
+## Taylor series expansion
+
+While the Dirac limit justifies the approximation at infinity and Chib’s identity provides a justification for finite data, both rely on the assumption that the likelihood overwhelms the prior.
+To explore the conditions under which this is the case, we can use a Taylor series expansion of the prior [@Gelman2013, pp. 83--84].
+This approach explores the mechanics of the marginal likelihood integral for large but finite samples, i.e., when $\text{SE}(\hat\theta)$ is small.
+
+Assuming that the prior distribution is at least twice continuously differentiable at $\hat\theta$, the Taylor series around $\hat\theta$ expands to
+
+$$
+g(\theta \given \mathcal{H}_1) = g(\hat\theta \given \mathcal{H}_1) + g'(\hat\theta \given \mathcal{H}_1) (\theta - \hat\theta) + \frac{1}{2} g''(\hat\theta \given \mathcal{H}_1) (\theta - \hat\theta)^2 + ...,
+$$
+where $g'()$ and $g''()$ are the first and second derivative of the prior distribution.
+Note that the likelihood can be rewritten as $\mathcal{N}(\hat\theta \given \theta, \text{SE}(\hat\theta)^2) = \mathcal{N}(\theta \given \hat\theta, \text{SE}(\hat\theta)^2)$.
+Substituting the Taylor expansion into @eq-ml-approx and evaluating the terms using the moments of the normal distribution yields
+
+$$
+\begin{aligned}
+\text{p}(\hat\theta \mid \mathcal{H}_1) = & \int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \left[ g(\hat\theta \given \mathcal{H}_1) + g'(\hat\theta \given \mathcal{H}_1) (\theta - \hat\theta) + \frac{1}{2} g''(\hat\theta \given \mathcal{H}_1) (\theta - \hat\theta)^2 + \cdots \right] d\theta \\
+= & \; g(\hat\theta \given \mathcal{H}_1) \int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \; d\theta \; + \\
+& g'(\hat\theta \given \mathcal{H}_1) \int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \; (\theta - \hat\theta) \; d\theta \; + \\
+& \frac{1}{2} \; g''(\hat\theta \given \mathcal{H}_1) \int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \; (\theta - \hat\theta)^2 \; d\theta + \cdots.
+\end{aligned}
+$$
+
+The first integral $\int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \, d\theta = 1$.
+The second and third integrals correspond to the first and second central moments of the normal distribution.
+Hence $\int (\theta - \hat\theta) \; \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \, d\theta = 0$, and $\int \mathcal{N}(\theta \mid \hat\theta, \text{SE}(\hat\theta)^2) \; (\theta - \hat\theta)^2 \; d\theta = \text{SE}(\hat\theta)^2$ and therefore
+
+$$
+\text{p}(\hat\theta \mid \mathcal{H}_1) = g(\hat\theta \given \mathcal{H}_1) \; + \frac{1}{2} \; g''(\hat\theta \given \mathcal{H}_1) \; \text{SE}(\hat\theta)^2 + \cdots.
+$$
+
+This result shows that the approximation is accurate if $g(\hat\theta \given \mathcal{H}_1)$ dominates the sum, either because the standard error $\text{SE}(\hat\theta)$ is small or because the prior distribution is approximately constant in the region where the likelihood is concentrated, i.e., $g''(\hat\theta \given \mathcal{H}_1)$ is small.
+For a location-scale prior with scale $\sigma_\theta$, this typically means that $\sigma_\theta$ is large compared with $\mathrm{SE}(\hat\theta)$, so the prior is locally flat over the region where the likelihood is concentrated, $\text{SE}(\hat\theta) \ll \sigma_\theta$.
+
+
+# Minimum Effective Sample Size to Limit JAB Bias {#sec-min-n-bias}
+
+To solve @eq-upi-jab-bias for $n_\text{eff}$, we define the bias $k = \text{BF}_{01} / \text{JAB}_{01}$, the standardized effect size $\hat\delta = (\hat\theta - \theta_0) / \sigma$, note that $1 + 1/ n_\text{eff} = (n_\text{eff} + 1) / n_\text{eff}$, and square the bias equation:
+
+$$
+k^2 = \frac{n_{\text{eff}} + 1}{n_{\text{eff}}} \exp \left( -\frac{\hat\delta^2}{n_{\text{eff}} + 1} \right).
+$$
+Next, we define
+
+$$
+u = \frac{n_{\text{eff}}}{n_{\text{eff}} + 1} \quad \implies \quad 1 - u = \frac{1}{n_{\text{eff}} + 1},
+$$
+substitute $u$ into the squared equation, isolate terms involving $u$, and multiply both sides by $-\hat\delta^2$,
+
+$$
+\begin{aligned}
+k^2 & = \frac{1}{u} \exp\left\{ -\hat\delta^2(1 - u) \right\} \\
+u k^2 & = \exp(-\hat\delta^2) \exp(\hat\delta^2 u) \\
+u \exp(-\hat\delta^2 u) & = \frac{1}{k^2} \exp(-\hat\delta^2) \\
+(-\hat\delta^2 u) \exp(-\hat\delta^2 u) & = -\frac{\hat\delta^2}{k^2} \exp(-\hat\delta^2).
+\end{aligned}
+$$
+This yields the standard form $Y e^Y = X$ to apply the Lambert $\mathcal{W}$ function by multiplying both sides by $-\hat\delta^2$,
+
+$$
+-\hat\delta^2 u = \mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left( -\hat\delta^2 \right) \right\}.
+$$
+
+To isolate $n_\text{eff}$, we define $C = \mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left(-\hat\delta^2\right) \right\}$ and substitute $u = \frac{n_{\text{eff}}}{n_{\text{eff}} + 1}$ back into the equation,
+
+$$
+\begin{align*}
+-\hat\delta^2 \left( \frac{n_{\text{eff}}}{n_{\text{eff}} + 1} \right) &= C \\
+-\hat\delta^2 n_{\text{eff}} &= C n_{\text{eff}} + C \\
+n_{\text{eff}}(-\hat\delta^2 - C) &= C \\
+n_{\text{eff}} &= \frac{-C}{\hat\delta^2 + C}.
+\end{align*}
+$$
+This yields closed-form solution 
+
+$$
+n_{\text{eff}} = \frac{-\mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left(-\hat\delta^2\right) \right\}}{\hat\delta^2 + \mathcal{W}\left\{ -\frac{\hat\delta^2}{k^2} \exp\left(-\hat\delta^2\right) \right\}}.
+$$
+
+To better understand the interplay of effective sample size, standardized effect size, and bias, we can derive an approximate solution using a first-order Taylor expansion at $1/n_\text{eff} = 0$.
+For the natural logarithm of the squared bias equation,
+
+$$
+2 \log(k) = \ln\left(1 + \frac{1}{n_{\text{eff}}}\right) - \frac{\hat\delta^2}{n_{\text{eff}} + 1},
+$$
+we apply the two first-order Taylor approximations $\log(1 + 1/n_{\text{eff}}) \approx \frac{1}{n_{\text{eff}}}$ and $\frac{1}{n_{\text{eff}} + 1} \approx \frac{1}{n_{\text{eff}}}$.
+Substituting these  into the above equation yields
+
+$$
+\begin{aligned}
+2 \log(k) & \approx \frac{1}{n_{\text{eff}}} - \frac{\hat\delta^2}{n_{\text{eff}}} \\
+n_{\text{eff}} & \approx \frac{1 - \hat\delta^2}{2 \ln(k)}.
+\end{aligned}
+$$
