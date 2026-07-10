@@ -57,7 +57,6 @@ bibliography: ["bibliography.bib"]
 keywords: ["Bayes factor", "p-value", "Jeffreys's approximate Bayes factor", "surprise", "belief"]
 
 execute:
-  keep-md: true
   echo: false
 
 format:
@@ -1885,3 +1884,10 @@ $$
 n_{\text{eff}} & \approx \frac{1 - \hat\delta^2}{2 \ln(k)}.
 \end{aligned}
 $$
+
+
+```{r}
+#| label: document-env
+
+sessioninfo::session_info(to_file = "./dependencies.md")
+```
