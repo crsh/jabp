@@ -178,7 +178,7 @@ Zurich},{University of Amsterdam}}
 
 \leftheader{Aust, Pawel and Wagenmakers}
 
-\date{2026-07-10}
+\date{2026-07-13}
 
 
 \abstract{The \(p\)-value and the Bayes factor are measures of evidence
@@ -216,7 +216,8 @@ Pawel}{0000-0003-2779-320X}}\par{\addORCIDlink{Eric-Jan
 Wagenmakers}{0000-0003-1596-1034}} 
 
 \par{ Data and code to reproduce all results are available at
-https://github.com/crsh/jabp.      }
+https://github.com/crsh/jabp.   No external funding was received for
+this work.   }
 \par{Correspondence concerning this article should be addressed
 to Frederik Aust, Department of Psychology, University of
 Cologne, Herbert-Lewin-Str.
@@ -410,23 +411,23 @@ when \(p = .005\) and \(n = 100\), \(\text{JAB}_{01} \approx 1/6.7\),
 which means that the data are 6.7 times more likely under
 \(\mathcal{H}_1\) than under \(\mathcal{H}_0\). JAB therefore bridges
 two seemingly incompatible concepts: Bayesian change in belief and
-frequentist surprise. In contrast to earlier work\footnote{We focus here
-  on tests of existence. In tests of direction a simple (approximate)
-  relationship between \(p\)-value and the Bayes factor has long been
-  known: When assuming the location in a model from the exponential
-  family is \(\mu \neq 0\) and the goal is to infer its sign (positive
-  vs. negative, \(\mathcal{H}_+: \theta > 0\) and
-  \(\mathcal{H}_-: \theta < 0\)) the one-sided \(p\)-value equals the
-  posterior probability that the effect is negative (with a prior
-  symmetric around 0; \citeproc{ref-Jeffreys1961}{Jeffreys, 1961, p.
-  387}). Transforming the \(p\)-value to odds yields an approximate
-  Bayes factor, for example when assuming equal prior odds,
-  \(\text{BF}_{-+} = p / (1 - p)\) (\citeproc{ref-Casella_1987}{Casella
-  \& Berger, 1987}; \citeproc{ref-Marsman2016}{Marsman \& Wagenmakers,
-  2016}).}, JAB does not involve an upper or lower bound---JAB involves
-a direct mapping between the \(p\)-value and the objective Bayes factor.
-As will become apparent later, this requires that JAB includes a
-\(\sqrt{n_\text{eff}}\) term.
+frequentist surprise. In contrast to earlier work, JAB does not involve
+an upper or lower bound---JAB involves a direct mapping between the
+\(p\)-value and the objective Bayes factor. As will become apparent
+later, this requires that JAB includes a \(\sqrt{n_\text{eff}}\) term.
+We focus here on tests of existence. In tests of direction a simple
+(approximate) relationship between \(p\)-value and the Bayes factor has
+long been known: When assuming the location in a model from the
+exponential family is \(\mu \neq 0\) and the goal is to infer its sign
+(positive vs. negative, \(\mathcal{H}_+: \theta > 0\) and
+\(\mathcal{H}_-: \theta < 0\)) the one-sided \(p\)-value equals the
+posterior probability that the effect is negative (with a prior
+symmetric around 0; \citeproc{ref-Jeffreys1961}{Jeffreys, 1961, p.
+387}). Transforming the \(p\)-value to odds yields an approximate Bayes
+factor, for example when assuming equal prior odds,
+\(\text{BF}_{-+} = p / (1 - p)\) (\citeproc{ref-Casella_1987}{Casella \&
+Berger, 1987}; \citeproc{ref-Marsman2016}{Marsman \& Wagenmakers,
+2016}).
 
 The remainder of this manuscript is organized as follows.
 Section~\ref{sec-conflict-vs-relative-support} briefly reviews the
@@ -481,16 +482,15 @@ alternative explanations. As is clear from Equation~\ref{eq-p}, the
 fair coin. Hence, the relationship between surprise and belief is
 unclear.
 
-According to Bayes' theorem, evidence is the change in relative belief
-brought about by data and referred to as the Bayes factor\footnote{In
-  the following we attempt to convey an intuitive understanding of the
-  Bayes factor and how it differs from the \(p\)-value. For a more
-  in-depth treatment see Al-Labadi et al.
-  (\citeproc{ref-Allabadi2024}{2025}) and Morey et al.
-  (\citeproc{ref-Morey2016}{2016}).}. Specifically, the Bayes factor
-\(\text{BF}_{0i}\) is the updating factor that reflects the change from
-prior odds of \(\mathcal{H}_0\) relative to \(\mathcal{H}_i\) to
-posterior odds,
+In the following we attempt to convey an intuitive understanding of the
+Bayes factor and how it differs from the \(p\)-value. For a more
+in-depth treatment see Al-Labadi et al.
+(\citeproc{ref-Allabadi2024}{2025}) and Morey et al.
+(\citeproc{ref-Morey2016}{2016}). According to Bayes' theorem, evidence
+is the change in relative belief brought about by data and referred to
+as the Bayes factor. Specifically, the Bayes factor \(\text{BF}_{0i}\)
+is the updating factor that reflects the change from prior odds of
+\(\mathcal{H}_0\) relative to \(\mathcal{H}_i\) to posterior odds,
 
 \[
 \underbrace{ \frac{\text{Pr}(\mathcal{H}_0  \mid \mathbf{y})}{\text{Pr}(\mathcal{H}_i  \mid \mathbf{y})}}_{\substack{\text{Posterior beliefs}\\ \text{about hypotheses}} } \,\, =
@@ -575,13 +575,11 @@ yield smaller \(p\)-values and stronger evidence against
 \(\mathcal{H}_0\). Marsman and Wagenmakers
 (\citeproc{ref-Marsman2016}{2016}) showed that, for location parameters
 \(\mu\) in the exponential family (e.g., a normal distribution) and a
-given sample size \(n\), the logarithm of the one-sided
-\(p\)-value\footnote{The natural logarithm of the \(p\)-value is an
-  expression of surprise in units of nats.} is approximately linearly
-related to the Bayes factor. We illustrate this relationship in
-Figure~\ref{fig-jabp-jzs} for the published \(t\)-test collected by
-Aczel et al. (\citeproc{ref-Aczel_2018}{2018}) and Wetzels et
-al.~(\citeproc{ref-Wetzels_2011}{2011}; reanalyzed by
+given sample size \(n\), the logarithm of the one-sided \(p\)-value is
+approximately linearly related to the Bayes factor. We illustrate this
+relationship in Figure~\ref{fig-jabp-jzs} for the published \(t\)-test
+collected by Aczel et al. (\citeproc{ref-Aczel_2018}{2018}) and Wetzels
+et al.~(\citeproc{ref-Wetzels_2011}{2011}; reanalyzed by
 \citeproc{ref-Rouder_2012}{Rouder et al., 2012}). Triangles show the
 linear relationship to the commonly used JZS-Bayes factor with a
 standard Cauchy prior (\citeproc{ref-Rouder_2009}{Rouder et al., 2009})
@@ -730,7 +728,8 @@ Beta-priors (IB); the bottom panel shows results from logistic
 regression analysis and its Bayesian analog (LT). Triangles represent
 one-sided \(p\)-values, circles represent \(\text{JAB}_{01}\), each on
 logarithmic scale. The color of points indicates the effective sample
-size.}
+size. The grey area shows the margin of error of a factor of 3
+(\citeproc{ref-Jeffreys1961}{Jeffreys, 1961, p. 433}).}
 
 \centering{
 
@@ -1375,6 +1374,24 @@ the data come in (\citeproc{ref-de_Heide_2020}{Heide \& Grünwald, 2020};
 together this is why we believe that JAB can help authors, reviewers,
 and readers of the scientific literature better interpret empirical
 results.
+
+\section*{Disclosure statement}\label{disclosure-statement}
+\addcontentsline{toc}{section}{Disclosure statement}
+
+No external funding was received for this work. The authors declare that
+they have no financial or competing interests.
+
+\section{Declaration of generative AI
+use}\label{declaration-of-generative-ai-use}
+
+OpenAI's ChatGPT 5.5 and Google's Gemini Pro 3.1 were used in part to
+derive and verify proofs. The initial draft of this manuscript was
+written without the use of Generative AI. Anthropic's Claude 5 Sonnet,
+OpenAI's ChatGPT 5.5, and Google's Gemini Pro 3.1 were used to review
+the manuscript for clarity, conciseness, grammar, accuracy, and
+consistency. All content was verfied by the authors.
+
+\clearpage
 
 \section{References}\label{references}
 

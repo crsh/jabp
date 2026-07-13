@@ -50,6 +50,7 @@ abstract: |
 author-note:
   disclosures:
     data-sharing: "Data and code to reproduce all results are available at https://github.com/crsh/jabp."
+    financial-support: "No external funding was received for this work."
 
 floatsintext: true
 number-sections: true
@@ -112,10 +113,9 @@ This transformation, called Jeffreys's Approximate Bayes factor (JAB), dates bac
 In its simplest form, Jeffreys's approximation requires only the $p$-value and the effective sample size $n_\text{eff}$ [@Wagenmakers2022]: Assuming a unit-information prior for the test-relevant parameter under $\mathcal{H}_1$, the approximate Bayes factor in favor of $\mathcal{H}_0$ is $\text{JAB}_{01} \approx 3p \sqrt{n_\text{eff}}$ when $p < .10$.
 For example, when $p = .05$ and $n = 100$, $\text{JAB}_{01} = `r round(threepn(0.05, 100),2)`$, which means that the data are actually `r round(threepn(0.05, 100),2)` times more likely under $\mathcal{H}_0$ than under $\mathcal{H}_1$; when $p = .005$ and $n = 100$, $\text{JAB}_{01} \approx 1/`r round(1/threepn(0.005, 100),1)`$, which means that the data are `r round(1/threepn(0.005, 100),1)` times more likely under $\mathcal{H}_1$ than under $\mathcal{H}_0$.
 JAB therefore bridges two seemingly incompatible concepts: Bayesian change in belief and frequentist surprise.
-In contrast to earlier work[^existence], JAB does not involve an upper or lower bound---JAB involves a direct mapping between the $p$-value and the objective Bayes factor.
+In contrast to earlier work, JAB does not involve an upper or lower bound---JAB involves a direct mapping between the $p$-value and the objective Bayes factor.
 As will become apparent later, this requires that JAB includes a $\sqrt{n_\text{eff}}$ term.
-
-[^existence]: We focus here on tests of existence.
+We focus here on tests of existence.
 In tests of direction a simple (approximate) relationship between $p$-value and the Bayes factor has long been known:
 When assuming the location in a model from the exponential family is $\mu \neq 0$ and the goal is to infer its sign (positive vs.
 negative, $\mathcal{H}_+: \theta > 0$ and $\mathcal{H}_-: \theta < 0$) the one-sided $p$-value equals the posterior probability that the effect is negative [with a prior symmetric around 0\; @Jeffreys1961, p.
@@ -155,7 +155,9 @@ This depends on the nature of the alternative explanations.
 As is clear from @eq-p, the $p$-value does not consider alternatives to $\mathcal{H}_0$---the fair coin.
 Hence, the relationship between surprise and belief is unclear.
 
-According to Bayes' theorem, evidence is the change in relative belief brought about by data and referred to as the Bayes factor[^evidence].
+In the following we attempt to convey an intuitive understanding of the Bayes factor and how it differs from the $p$-value.
+For a more in-depth treatment see @Allabadi2024 and @Morey2016.
+According to Bayes' theorem, evidence is the change in relative belief brought about by data and referred to as the Bayes factor.
 Specifically, the Bayes factor $\text{BF}_{0i}$ is the updating factor that reflects the change from prior odds of $\mathcal{H}_0$ relative to $\mathcal{H}_i$ to posterior odds,
 
 $$
@@ -167,8 +169,6 @@ $$
 
 This expression makes clear that evidence is inherently relative; without an alternative hypothesis, we can quantify hypothesis-data conflict (@eq-p), but never the change in belief brought about by the data.
 
-[^evidence]: In the following we attempt to convey an intuitive understanding of the Bayes factor and how it differs from the $p$-value.
-For a more in-depth treatment see @Allabadi2024 and @Morey2016.
 
 ```{r}
 #| label: coin-h2-bfs
@@ -304,7 +304,7 @@ Approximate Bayes factor (JAB) and then explore how it relates to the $p$-value 
 
 @Berger1987 showed that there is a monotonic relationship between $p$ and the lower bound of the Bayes factor for $\mathcal{H}_0$.
 For a given sample size, larger effects yield smaller $p$-values and stronger evidence against $\mathcal{H}_0$.
-@Marsman2016 showed that, for location parameters $\mu$ in the exponential family (e.g., a normal distribution) and a given sample size $n$, the logarithm of the one-sided $p$-value[^nats] is approximately linearly related to the Bayes factor.
+@Marsman2016 showed that, for location parameters $\mu$ in the exponential family (e.g., a normal distribution) and a given sample size $n$, the logarithm of the one-sided $p$-value is approximately linearly related to the Bayes factor.
 We illustrate this relationship in @fig-jabp-jzs for the published $t$-test
 collected by @Aczel_2018 and Wetzels et al.\ [-@Wetzels_2011; reanalyzed by @Rouder_2012].
 Triangles show the linear relationship to the commonly used JZS-Bayes factor with a standard Cauchy prior [@Rouder_2009] on logarithmic scale.
@@ -313,8 +313,6 @@ Two regularities are worth noting:
 (2) There is systematic variability around the best fitting line: $p$-values for large samples fall above the line, while $p$-values for small samples fall below the line.
 Hence, despite being linearly related to the Bayes factor, surprise is
 not directly related to relative evidence.
-
-[^nats]: The natural logarithm of the $p$-value is an expression of surprise in units of nats.
 
 
 ```{r}
@@ -494,7 +492,7 @@ bf_breaks <- sapply(c(bf_labels), \(x) eval(parse(text = x)))
 
 ```{r}
 #| label: fig-jabp-jzs
-#| fig-cap: !expr glue::glue("Linear relationships between JZS-Bayes factor and $p$-value-based JAB for <<nrow(t_data)>> $t$-test results collected by @Aczel_2018 and @Wetzels_2011. Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size. The solid grey line shows the estimated linear relationship between $p$-values and Bayes factors. The grey area shows the margin of error of a factor of 3 [@Jeffreys1961, p. 433]. ", .open = "<<", .close = ">>")
+#| fig-cap: !expr glue::glue("Linear relationships between JZS-Bayes factor and $p$-value-based JAB for <<nrow(t_data)>> $t$-test results collected by @Aczel_2018 and @Wetzels_2011. Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size. The solid grey line shows the estimated linear relationship between $p$-values and Bayes factors. The grey area shows the margin of error of a factor of 3 [@Jeffreys1961, p. 433].", .open = "<<", .close = ">>")
 #| message: false
 #| fig-height: 7
 #| fig-width: 7.7
@@ -693,22 +691,19 @@ chi2_data <- hoekstra |>
     , prop_1 = y_1 / n_1
     , prop_2 = y_2 / n_2
     , prop_pooled = (y_1 + y_2) / (n_1 + n_2)
-    , n_prop = 1/(prop_pooled * (1 - prop_pooled) * (1/n_1 + 1/n_2))
+    , n_prop = ess(n_1, n_2)
     , jabp_prop = jab:::.jab01_w_a_n(
       w = qchisq(1-prop_test$p.value, df = 1)
       # Triangular prior distribution implied by difference of two independent standard uniform distributions
-      , a = 1 / sqrt(2 * pi) / (1 - abs(prop_1 - prop_2))
+      , a = 1 / sqrt(2 * pi) / (1 - abs(prop_1 - prop_2)) / sqrt((prop_pooled * (1 - prop_pooled)))
       , n = n_prop
     )
-    , bicbf_prop = chi2_bicbf(prop_test$statistic, n_prop)
-    , n_logit = 1/(1/(y_1 + 0.5) + 1/(n_1 - y_1 + 0.5) + 1/(y_2 + 0.5) + 1/(n_2 - y_2 + 0.5))
-    , n_logit = 1/(1/(y_1) + 1/(n_1 - y_1) + 1/(y_2) + 1/(n_2 - y_2))
+    , n_logit = ess(n_1, n_2)
     , jabp_logit = jab:::.jab01_w_a_n(
       qnorm(logit_glm$p.value/2)^2
-      , a = 1 / sqrt(2 * pi) / dnorm(log((y_1 / n_1) / (y_2 / n_2)), 0, 1)
+      , a = 1 / sqrt(2 * pi) / dnorm(log((y_1 / n_1) / (y_2 / n_2)), 0, 1) * sqrt((prop_pooled * (1 - prop_pooled)))
       , n = n_logit
     )
-    , bicbf_logit = chi2_bicbf(logit_glm$statistic^2, n_logit)
   )
 
 saveRDS(chi2_data, file = "./data/chi2_data.rds")
@@ -723,27 +718,67 @@ JAB, on the other hand, is again closely related to the corresponding Bayes fact
 
 ```{r}
 #| label: fig-jab-prop
-#| fig-cap: !expr glue::glue("Linear relationships between Bayes factors and $p$-value-based JAB for <<nrow(chi2_data)>> results of comparisons of two proportions collected by Hoekstra et al. [-@Hoekstra_2018; reanalyzed by @Dablander_2021]. The top panel shows results for $z$-tests and its Bayesian analog using independent Beta-priors (IB); the bottom panel shows results from logistic regression analysis and its Bayesian analog (LT). Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size.", .open = "<<", .close = ">>")
-#| fig-height: 7
-#| fig-width: 7
+#| fig-cap: !expr glue::glue("Linear relationships between Bayes factors and $p$-value-based JAB for <<nrow(chi2_data)>> results of comparisons of two proportions collected by Hoekstra et al. [-@Hoekstra_2018; reanalyzed by @Dablander_2021]. The top panel shows results for $z$-tests and its Bayesian analog using independent Beta-priors (IB); the bottom panel shows results from logistic regression analysis and its Bayesian analog (LT). Triangles represent one-sided $p$-values, circles represent $\\text{JAB}_{01}$, each on logarithmic scale. The color of points indicates the effective sample size. The grey area shows the margin of error of a factor of 3 [@Jeffreys1961, p. 433].", .open = "<<", .close = ">>")
+#| fig-height: 5.5
+#| fig-width: 5.5
+
+x_lims <- range(c(
+  unlist(chi2_data[, c("jabp_logit", "jabp_prop")])
+  , chi2_data$logit_glm$p.value/2
+  , chi2_data$prop_test$p.value/2
+))
+
+y_lims <- range(chi2_data[, c("bf01_lt", "bf01_ib")])
+
+jeffreys_region <- list(
+  geom_abline(slope = 1, intercept = log(1/3), linetype = "22", color = grey(0.75))
+  , geom_abline(slope = 1, intercept = log(3), linetype = "22", color = grey(0.75))
+  , local({
+      band_lo <- min(log(x_lims[1]), log(y_lims[1])) - log(3)
+      band_hi <- max(log(x_lims[2]), log(y_lims[2])) + log(3)
+      data.frame(
+        x = c(band_lo, band_hi - log(3), band_hi, band_lo + log(3))
+        , y = c(band_lo + log(3), band_hi, band_hi - log(3), band_lo)
+      )
+    }) |>
+    geom_polygon(data = _, aes(exp(x), exp(y)), fill = grey(0.95))
+  , geom_abline(slope = 1, intercept = 0)
+)
+
+common_elements <- list(
+  scale_shape_manual(values = c(21, 24), labels = c(bquote("JAB"["01"]), bquote("One-sided"~italic(p))), name = "Approximation", guide = guide_legend(override.aes = list(fill = "black", size = 4), reverse = TRUE, direction = "vertical", title.position = "top", title.hjust = 0.5, order = 1))
+  , scale_fill_viridis_c(option = "F", begin = 0.3, end = 0.8, direction = -1, trans = "log", breaks = c(3, 10, 100, 1000, 10000), name = bquote(italic(n)["eff"]), guide = guide_colorbar(title.position = "top", title.hjust = 0.5, direction = "vertical"), limits = range(c(chi2_data$n_prop, chi2_data$n_logit), order = 2))
+  , scale_x_continuous(trans = "log", breaks = bf_breaks, labels = bf_labels)
+  , scale_y_continuous(trans = "log", breaks = bf_breaks, labels = bf_labels)
+  , coord_fixed(ratio = 1, xlim = x_lims, ylim = y_lims, expand = FALSE)
+  , papaja::theme_apa(base_size = 14, box = TRUE)
+  , theme(title = element_text(size = rel(1/1.2)))
+)
 
 ib_plot <- ggplot(chi2_data) +
   aes(y = bf01_ib) +
-  geom_abline(slope = 1, intercept = 0) +
+  jeffreys_region +
   geom_point(aes(x = jabp_prop, shape = "JAB", fill = n_prop), color = "white", size = 3) +
   geom_point(aes(x = prop_test$p.value/2, shape = "p", fill = n_prop), color = "white", size = 3) +
   ggtitle(bquote("Two-proportion"~italic(z)*"-test")) +
-  labs(x = NULL, y = bquote(BF["01"]^"(IB)")) +
-  papaja::theme_apa(base_size = 14, box = TRUE)
+  labs(x = bquote("Approximate "*BF["01"]), y = bquote(BF["01"]^"(IB)")) +
+  common_elements +
+  theme(
+    axis.text.x = element_blank()
+    , axis.ticks.x = element_blank()
+    , axis.title.x = element_blank()
+  )
+  
 
 lt_plot <- ggplot(chi2_data) +
   aes(y = bf01_lt) +
-  geom_abline(slope = 1, intercept = 0) +
+  jeffreys_region +
   geom_point(aes(x = jabp_logit, shape = "JAB", fill = n_logit), color = "white", size = 3) +
   geom_point(aes(x = logit_glm$p.value/2, shape = "p", fill = n_logit), color = "white", size = 3) +
   ggtitle("Logistic regression") +
   labs(x = bquote("Approximate "*BF["01"]), y = bquote(BF["01"]^"(LT)")) +
-  papaja::theme_apa(base_size = 14, box = TRUE)
+  common_elements +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
 plot_layout <- "
 AC
@@ -754,30 +789,8 @@ free(ib_plot, type = "label") + free(lt_plot, type = "label") + guide_area() +
   plot_layout(
     design = plot_layout
     , guides = "collect"
-    , axes = "collect"
-  ) & 
-  scale_shape_manual(values = c(21, 24), labels = c(bquote("JAB"["01"]), bquote("One-sided"~italic(p))), name = "Approximation", guide = guide_legend(override.aes = list(fill = "black", size = 4), reverse = TRUE, direction = "vertical", title.position = "top", title.hjust = 0.5, order = 1)) &
-  scale_fill_viridis_c(option = "F", begin = 0.3, end = 0.8, direction = -1, trans = "log", breaks = c(3, 10, 100, 1000, 10000), name = bquote(italic(n)["eff"]), guide = guide_colorbar(title.position = "top", title.hjust = 0.5, direction = "vertical"), limits = range(c(chi2_data$n_prop, chi2_data$n_logit), order = 2)) &
-  scale_x_continuous(
-    trans = "log"
-    , breaks = bf_breaks
-    , labels = bf_labels
-    , limits = range(
-      c(unlist(chi2_data[, c("jabp_logit", "jabp_prop")])
-      , chi2_data$logit_glm$p.value/2
-      , chi2_data$prop_test$p.value/2)
-    )
-  ) &
-  scale_y_continuous(
-    trans = "log"
-    , breaks = bf_breaks
-    , labels = bf_labels
-    , limits = range(chi2_data[, c("bf01_lt", "bf01_ib")])
-  ) &
-  coord_fixed(ratio = 1) &
-  theme(
-    axis.text.x = element_text(angle = 45, hjust = 1)
-    , title = element_text(size = rel(1/1.2))
+    , axes = "collect_x"
+    , widths = c(1, 0.75)
   )
 ```
 
@@ -1494,6 +1507,19 @@ And because it approximates Bayes factors, the evidence expressed in JAB provide
 So, JAB can be a computationally cheap alternative to a full sequential Bayesian analysis, i.e., when continuously monitoring the evidence as the data come in [@Rouder_2014; @de_Heide_2020; @Ramdas2023; @Wagenmakers2026].
 Taken together this is why we believe that JAB can help authors, reviewers, and readers of the scientific literature better interpret empirical results.
 
+# Disclosure statement {.unnumbered}
+
+No external funding was received for this work.
+The authors declare that they have no financial or competing interests.
+
+# Declaration of generative AI use
+
+OpenAI's ChatGPT 5.5 and Google's Gemini Pro 3.1 were used in part to derive and verify proofs.
+The initial draft of this manuscript was written without the use of Generative AI.
+Anthropic's Claude 5 Sonnet, OpenAI's ChatGPT 5.5, and Google's Gemini Pro 3.1 were used to review the manuscript for clarity, conciseness, grammar, accuracy, and consistency.
+All content was verfied by the authors.
+
+\clearpage
 
 # References
 
@@ -1889,5 +1915,5 @@ $$
 ```{r}
 #| label: document-env
 
-sessioninfo::session_info(to_file = "./dependencies.md")
+sessioninfo::session_info(to_file = "./dependencies.txt")
 ```
