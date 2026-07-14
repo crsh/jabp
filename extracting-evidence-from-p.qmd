@@ -1,5 +1,5 @@
 ---
-title: "Extracting Bayesian Evidence from Frequentist $p$ Values"
+title: "Extracting Bayesian Evidence from Frequentist $p$-Values"
 shorttitle: "Extracting Evidence from $p$"
 date: "`r Sys.Date()`"
 
@@ -39,7 +39,7 @@ affiliations:
 
 abstract: |
   The $p$-value and the Bayes factor are measures of evidence that are often considered to be philosophically and mathematically incompatible: The $p$-value quantifies conflict between data and $\mathcal{H}_0$ ("surprise"), whereas the Bayes factor quantifies the relative predictive accuracy of $\mathcal{H}_0$ versus $\mathcal{H}_1$ ("evidence").
-  We revisit Jeffreys’s Approximate Bayes factor (JAB)---a simple, largely overlooked approximation dating back to the 1930s---which connects these two paradigms for objective hypothesis testing of the existence of an effect.
+  We revisit Jeffreys's Approximate Bayes factor (JAB)---a simple, largely overlooked approximation dating back to the 1930s---which connects these two paradigms for objective hypothesis testing of the existence of an effect.
   Under a unit-information prior the approximation requires only the $p$-value and the effective sample size $n_\text{eff}$.
   We clarify the core assumptions and boundary conditions for the application of JAB and show across 704 published $t$-tests and 39 comparisons of proportions that JAB approximates objective Bayes factors remarkably well.
   The connection between $p$-values and JAB has a practical implication: The evidence implied by a $p$-value depends strongly on $n_\text{eff}$.
@@ -63,10 +63,20 @@ execute:
 format:
   apaquarto-pdf:
     documentmode: man
+    mask: false
     keep-tex: true
     include-in-header:
       - text: |
           \newcommand{\given}{\, | \,}
+  # jasa-pdf:
+  #   cite-method: natbib
+  #   biblio-style: apalike
+  #   keep-tex: true  
+  #   journal:
+  #     blinded: false
+  #   include-in-header:
+  #     - text: |
+  #         \newcommand{\given}{\, | \,}
 ---
 
 ```{r}
